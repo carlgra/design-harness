@@ -209,6 +209,21 @@ func TestADocumentOverItsSizeIsSaidAndNotRefused(t *testing.T) {
 	}
 }
 
+func TestADocumentHasNoSizeTheRepositoryDidNotSetItself(t *testing.T) {
+	head := "---\nfiles: [src/**]\n---\n\n# shop\n" + strings.Repeat("\nA line.\n", 2000)
+	repo := spined(t, head, nil, map[string]string{"src/a.ts": "x\n"})
+	res := runChecksOn(repo, day("2026-01-01"))
+	if res.failed() || len(res.Warnings) != 0 {
+		t.Fatalf("a long document with no size set was spoken of: %v %v", res.Failures, res.Warnings)
+	}
+	if len(res.Sizes) != 1 || res.Sizes[0].Lines < 4000 {
+		t.Fatalf("the document was not weighed: %+v", res.Sizes)
+	}
+	if strings.Contains(res.Markdown(repo), "(over") {
+		t.Fatalf("the report says it is over a size nobody set:\n%s", res.Markdown(repo))
+	}
+}
+
 func TestAReplacedDocumentStillThereIsNamed(t *testing.T) {
 	head := "---\nfiles: [src/**, docs/**]\nreplaces: [docs/ARCHITECTURE.md, docs/rules]\n---\n\n# shop\n"
 	repo := spined(t, head, nil, map[string]string{"src/a.ts": "x\n", "docs/ARCHITECTURE.md": "old\n"})

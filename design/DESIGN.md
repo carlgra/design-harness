@@ -91,6 +91,7 @@ tests:
   - TestASpinesRuleReadsOnlyItsArea
   - TestNoFileMayBeWhereTheRuleSaysNone
   - TestADocumentOverItsSizeIsSaidAndNotRefused
+  - TestADocumentHasNoSizeTheRepositoryDidNotSetItself
   - TestAReplacedDocumentStillThereIsNamed
   - TestTheReportCarriesEachRuleAndWhatItFound
   - TestAKnownBreachIsFollowedWhenItsFileMoves
@@ -118,9 +119,6 @@ rules:
     files: [harness/**, bootstrap]
     except: ['harness/**/*_test.go']
     forbid: '(?i)elephant|goldfish'
-# This document is over the size it tells others to keep, and says so here
-# until it is divided into areas (see What no machine proves yet).
-size: 1600
 # What a note under design/changes/ carries, from the date the rule began.
 notes:
   from: 2026-11-24
@@ -168,8 +166,8 @@ which tests must exist (`tests:`), the repository's own gate (`validate:`), whet
 commit's subject is a Conventional Commit (`commits:`), how a change branch is named
 where that is not `feat/` or `fix/` (`branches:`), whether the server's protection
 of the default branch is read before a push (`protection:`), what a change note
-must carry (`notes:`), the checks of the rules it states (`rules:`), the size a document
-is to stay under (`size:`), and the documents it took its rules from (`replaces:`). Six files at a repository's root need no entry in `files:`, because
+must carry (`notes:`), the checks of the rules it states (`rules:`), a size the repository sets its
+documents, if it wants one (`size:`), and the documents it took its rules from (`replaces:`). Six files at a repository's root need no entry in `files:`, because
 they are how a repository works rather than its code: `README.md`, `CLAUDE.md`,
 `AGENTS.md`, `LICENSE` (with or without `.md` or `.txt`), `.gitignore` and
 `.gitattributes`. A glob is matched one path element at a time: `*` does not cross a
@@ -201,8 +199,8 @@ mended or added, and appends the same to a GitHub job's summary where there is o
 that report in the pull request's body where the design gives any rule a check.
 
 The checker also weighs each document, says the size of the design and of the largest
-spine on every run, and warns of one over `size:` lines, 600 where the design sets
-none; and it names each document under `replaces:`, the design's or a spine's, that is
+spine on every run, and warns of one over `size:` lines only where the design sets
+itself a size: the method sets none, since what is right depends on the repository; and it names each document under `replaces:`, the design's or a spine's, that is
 still on disk. Neither refuses.
 
 **A backtest** tries the design against the repository's own history and changes
@@ -288,7 +286,8 @@ The parts, all under `harness/`:
   counts the places the document still says `TODO(design)` outside backticks, the
   mark a draft leaves for a person, and reports the count without failing.
 - `cmd/coldread` puts two questions, comprehension and readiness, each to its own
-  session. A session is the `claude` command-line tool in print mode, started with no
+  session. The comprehension session also lists what the document holds that needs no
+  governing, which is advice and no part of its verdict. A session is the `claude` command-line tool in print mode, started with no
   tools and no persisted session, in the system's temporary directory so that it reads
   no project file. It is handed a prompt from `harness/coldread/`, the design, and for
   readiness the change: whatever text it was given with `-change`, or the contents of
@@ -842,8 +841,10 @@ root needs is named in the workflow's comment and set by a person. A root is boo
   TestACommandRuleIsTriedInACheckoutOfEachChange`, `test:
   TestAChangeIsACommitAgainstItsFirstParent`, `test:
   TestAShallowCloneStartsAtItsOldestCommit`)*
-- **INV-028** — A document over its size and a replaced document still on disk are said
-  on every run and refuse nothing. *(`test: TestADocumentOverItsSizeIsSaidAndNotRefused`,
+- **INV-028** — A document over the size its repository set and a replaced document
+  still on disk are said on every run and refuse nothing; where no size is set, none is
+  applied. *(`test: TestADocumentOverItsSizeIsSaidAndNotRefused`, `test:
+  TestADocumentHasNoSizeTheRepositoryDidNotSetItself`,
   `test: TestAReplacedDocumentStillThereIsNamed`)*
 
 ## What no machine proves yet
@@ -853,8 +854,8 @@ that due. None is accepted as final.
 
 | Gap | Today | Destination | Trigger |
 |---|---|---|---|
-| A design holds only what must be governed (ADR-0014) | The prompts and the documents say so, and the checker says when a document is over its size; whether each rule earns its place is read by a person | A cold read asked, rule by rule, whether it binds more than one part | The first design that is under its size and still holds rules of one function |
-| ADR-0014, in this repository | This document is twice the size it asks of others, and sets `size:` above itself | Its commands made areas, each with a spine, and `size:` taken out | The next change that adds a section to *How it works* |
+| A design holds only what must be governed (ADR-0014) | The prompts and the documents say so; the checker says what each document weighs; the comprehension cold read lists what the document holds that needs no governing, as advice. Whether each rule earns its place is still decided by a person | A cold read whose list is known to be right, tried on designs with planted rules of one function, and then counted in its verdict | The first design merged with rules of one function that the list did not name |
+| ADR-0014, in this repository | This document is about 1,540 lines, long for the code it governs, and holds how each command works beside what must be governed | Its commands made areas, each with a spine | The next change that adds a section to *How it works* |
 | INV-025 | An entry added to a list by hand is said as a warning and shown in the report, where the change's merge base can be read; in a clone without it nothing is said | Refused where the base can be read, and CI given the history to read it | The first list found longer than it was |
 | INV-024 | A pattern is read a line at a time, so a rule about what spans lines, or about which module imports which, needs a command | A check that reads a language's imports | The first project whose layering rule cannot be a pattern |
 | INV-005 | the command hands a session only the prompt, the design and for readiness the change, and runs it away from the project; the `claude` tool may still load a person's own global instructions and memory into it | a start-up mode of the tool that loads nothing and still uses the stored login, named in `internal/session`, with the test extended to pin it | the tool offering one |
@@ -1346,8 +1347,13 @@ person, an agent or a check move from one to the next.
 
 What says so: the opening of `README.md` and of `harness/FRAMEWORK.md`, the two drafting
 prompts, the templates' opening paragraphs and the rules in a project's `CLAUDE.md`.
-The checker says when a document is over its size and names each replaced document
-still on disk; whether a rule earns its place is read by a person.
+The checker says what each document weighs and names each replaced document still on
+disk. It applies no size of its own: a number fixed here would be wrong for most
+repositories, too tight for a very large one and no test at all of a small one that
+holds the wrong things. Whether a document is the right size is whether it holds only
+what must be governed, so the comprehension cold read is asked to list what it holds
+that needs no governing. A repository that wants a number sets `size:` itself. Whether
+a rule earns its place is decided by a person.
 
 #### Alternatives rejected
 
@@ -1531,6 +1537,7 @@ Paths a fault would travel, and the test that walks each:
 - a spine's check reads no other area — `TestASpinesRuleReadsOnlyItsArea`
 - a file where the rule says none may be is refused — `TestNoFileMayBeWhereTheRuleSaysNone`
 - a document over its size is said and not refused — `TestADocumentOverItsSizeIsSaidAndNotRefused`
+- a document is held to no size its repository did not set — `TestADocumentHasNoSizeTheRepositoryDidNotSetItself`
 - a replaced document still on disk is named — `TestAReplacedDocumentStillThereIsNamed`
 - the report carries each rule, what it found and what was refused — `TestTheReportCarriesEachRuleAndWhatItFound`
 - a merged pull request is one change, set against its first parent — `TestAChangeIsACommitAgainstItsFirstParent`

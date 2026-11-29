@@ -61,19 +61,15 @@ type Design struct {
 	// Rules are the checks a person has given an invariant or a decision of
 	// this document, by its id: what the checker runs to hold the code to it.
 	Rules []Rule `yaml:"rules"`
-	// Size is the number of lines above which the checker says a document,
-	// this one or a spine, has outgrown what is read before a change. Zero is
-	// DefaultSize.
+	// Size is a number of lines the repository sets itself, above which the
+	// checker says a document, this one or a spine, is over it. Zero is no
+	// size: the method has none of its own.
 	Size int `yaml:"size"`
 	// Replaces are the documents this design took its rules from. Each is to
 	// be retired once the design holds what it said; the checker names every
 	// one still there.
 	Replaces []string `yaml:"replaces"`
 }
-
-// DefaultSize is the number of lines a document may reach before the checker
-// says so, where the design sets no size: of its own.
-const DefaultSize = 600
 
 // Rule is one check of a rule the document states: the id of the invariant or
 // decision it holds the code to, where it looks, and exactly one of a pattern
