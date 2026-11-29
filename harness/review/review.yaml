@@ -1,0 +1,8 @@
+# Settings for the review of a change against the design.
+#
+# model: the model that reads the change; any name the claude command-line
+#   tool accepts. It is recorded with every verdict.
+# verdict: the prefix of the line a session must end its reply with. A reply
+#   with no such line reviewed nothing, and is not a pass.
+model: claude-sonnet-5-5
+verdict: "VERDICT:"

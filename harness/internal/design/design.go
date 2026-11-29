@@ -69,6 +69,90 @@ type Design struct {
 	// be retired once the design holds what it said; the checker names every
 	// one still there.
 	Replaces []string `yaml:"replaces"`
+	// Review says what becomes of the review of a change against this
+	// design: "required", the push is refused where the change breaks a
+	// rule; "advice", it is said and nothing is refused; "off", no session
+	// is run. Empty is required.
+	Review string `yaml:"review"`
+}
+
+// Reviewed is what the design says of the review of a change: required,
+// advice or off. Anything else it says is taken for required, so that a
+// misspelling never switches the review off.
+func (d Design) Reviewed() string {
+	switch strings.ToLower(strings.TrimSpace(d.Review)) {
+	case "off":
+		return "off"
+	case "advice":
+		return "advice"
+	}
+	return "required"
+}
+
+var (
+	// A decision is defined by a heading that opens with its id.
+	adrDef = regexp.MustCompile(`^#{1,6}\s+(ADR-\d+)\b`)
+	// An invariant is defined by a list item or a heading that opens with
+	// its id, bold or not, and then a dash or a colon before the rule. A
+	// list item that merely begins with an id, "- INV-007 holds here too",
+	// cites it.
+	invDef = regexp.MustCompile(`^\s*(?:[-*]|#{1,6})\s+\*{0,2}(INV-\d+)\*{0,2}\s*(?:—|–|-|:)`)
+)
+
+// Definitions are the ids a document's body defines, each with how many
+// times. Nothing inside a code fence counts.
+func Definitions(body string) map[string]int {
+	defined := map[string]int{}
+	for _, d := range Stated(body) {
+		defined[d.ID]++
+	}
+	return defined
+}
+
+// Statement is one rule a document defines: an invariant or a decision, with
+// the whole of what the document says where it defines it. For an invariant
+// that is its list item; for a decision, its heading.
+type Statement struct {
+	ID   string
+	Line int // the line of the body it is defined on, from 1
+	Text string
+}
+
+// Stated are the rules a document's body defines, in the order it defines
+// them.
+func Stated(body string) []Statement {
+	var out []Statement
+	fenced := false
+	open := -1 // the invariant whose item is still being read
+	for i, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			fenced = !fenced
+			open = -1
+			continue
+		}
+		if fenced {
+			continue
+		}
+		if m := adrDef.FindStringSubmatch(line); m != nil {
+			out = append(out, Statement{ID: m[1], Line: i + 1, Text: line})
+			open = -1
+			continue
+		}
+		if m := invDef.FindStringSubmatch(line); m != nil {
+			out = append(out, Statement{ID: m[1], Line: i + 1, Text: line})
+			open = len(out) - 1
+			continue
+		}
+		// An item runs on through its indented lines and ends at a blank
+		// line, a heading or the next item.
+		t := strings.TrimSpace(line)
+		if open >= 0 && t != "" && !strings.HasPrefix(t, "#") && !strings.HasPrefix(t, "- ") && !strings.HasPrefix(t, "* ") && !strings.HasPrefix(t, "|") {
+			out[open].Text += "\n" + line
+			continue
+		}
+		open = -1
+	}
+	return out
 }
 
 // Rule is one check of a rule the document states: the id of the invariant or

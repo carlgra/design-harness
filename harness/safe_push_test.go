@@ -15,10 +15,11 @@ import (
 // project is a repository with a design that passes, cloned from a bare
 // remote whose main has one commit: what safe-push expects to find.
 type project struct {
-	t      *testing.T
-	dir    string
-	remote string
-	script string
+	reviewer string // the script that stands in for the session that reviews
+	t        *testing.T
+	dir      string
+	remote   string
+	script   string
 	// extra is added to the environment of everything the project runs.
 	extra []string
 }
@@ -42,6 +43,10 @@ func newProjectAt(t *testing.T, frontmatter, remote string) *project {
 	}
 	tmp, _ := filepath.EvalSymlinks(t.TempDir())
 	p := &project{t: t, dir: filepath.Join(tmp, "work"), remote: filepath.Join(tmp, filepath.FromSlash(remote)), script: script}
+	// No test starts a real session: the reviewer is a script that says what
+	// the test has it say, and passes every change until told otherwise.
+	p.reviewer = filepath.Join(tmp, "claude")
+	p.reviewSays("## What I read\n\nNothing is broken.\n\nVERDICT: PASS\n")
 	if err := os.MkdirAll(filepath.Dir(p.remote), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -71,6 +76,27 @@ func (p *project) write(name, body string) {
 	}
 }
 
+// reviewSays sets what the session that reviews a change replies. It also
+// leaves a mark each time it is started, so that a test can tell whether a
+// session was run at all.
+func (p *project) reviewSays(reply string) {
+	p.t.Helper()
+	said := p.reviewer + ".reply"
+	if err := os.WriteFile(said, []byte(reply), 0o644); err != nil {
+		p.t.Fatal(err)
+	}
+	script := fmt.Sprintf("#!/bin/sh\ncat >/dev/null\necho run >> %q\ncat %q\n", p.reviewer+".runs", said)
+	if err := os.WriteFile(p.reviewer, []byte(script), 0o755); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+// reviews is how many sessions have been started.
+func (p *project) reviews() int {
+	b, _ := os.ReadFile(p.reviewer + ".runs")
+	return strings.Count(string(b), "run")
+}
+
 // env is the environment without the repository git handed this process: a
 // test run from a hook must not act on the hook's repository.
 func env(dir string) []string {
@@ -86,7 +112,7 @@ func env(dir string) []string {
 func (p *project) exec(dir, name string, args ...string) (string, error) {
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
-	cmd.Env = append(env(dir), p.extra...)
+	cmd.Env = append(append(env(dir), "HARNESS_CLAUDE="+p.reviewer), p.extra...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -428,4 +454,74 @@ func TestABranchIsNamedAsTheDesignAsksAndStrayWorkIsMovedOnlyToSuchAName(t *test
 		p.commit("feat: a fourth line", "one\ntwo\nthree\nfour\n")
 		p.refused("is not a regular expression")
 	})
+}
+
+// ruled is a design that states one rule no pattern could check.
+const ruled = "---\nfiles:\n  - app/**\n%s---\n\n# work\n\n## Scope\n\nA thing to push.\n\n## What must always hold\n\n- **INV-001** — The file never holds the word four. *(read at review)*\n"
+
+// A change the review finds to break a rule the design states is not pushed;
+// where the design says the review is advice it is said and pushed; where it
+// says off no session is started; and a finding the change's note overrules,
+// with a reason, stands on the record and the change is pushed.
+func TestAChangeTheReviewRefusesIsNotPushed(t *testing.T) {
+	breach := "## What I read\n\nINV-001.\n\nBREACH INV-001 app/main.txt:4 — the line adds the word four, which the rule forbids.\n\nVERDICT: FAIL\n"
+	start := func(frontmatter string) *project {
+		p := newProject(t, "")
+		p.git("checkout", "-q", "-b", "feat/a-fourth-line")
+		p.write("design/DESIGN.md", fmt.Sprintf(ruled, frontmatter))
+		p.commit("feat: a fourth line", "one\ntwo\nthree\nfour\n")
+		p.reviewSays(breach)
+		return p
+	}
+
+	p := start("")
+	p.refused("The review refused the change")
+	if p.reviews() != 1 {
+		t.Fatalf("the change was reviewed %d times, want once", p.reviews())
+	}
+
+	// The same finding, overruled in the change's note with its reason.
+	p.write("design/changes/2026-01-01-four.md", "# Four\n\n## Problem\n\nA fourth line.\n\n## Plan\n\nAdd it.\n\n## Alternatives rejected\n\nNone.\n\n## Files\n\n- app/main.txt\n\n## Overruled\n\n- INV-001 app/main.txt: the word is in a quotation, which the rule was never meant to cover.\n")
+	p.git("add", "-A")
+	p.git("commit", "-q", "-m", "docs: the note")
+	if out, err := p.push(); err != nil || !strings.Contains(out, "overruled in the change's note") {
+		t.Fatalf("an overruled finding refused the push, or was not said: %v\n%s", err, out)
+	}
+
+	// An item with no reason overrules nothing.
+	p = start("")
+	p.write("design/changes/2026-01-01-four.md", "# Four\n\n## Problem\n\nA fourth line.\n\n## Plan\n\nAdd it.\n\n## Alternatives rejected\n\nNone.\n\n## Files\n\n- app/main.txt\n\n## Overruled\n\n- INV-001 app/main.txt:\n")
+	p.git("add", "-A")
+	p.git("commit", "-q", "-m", "docs: the note")
+	p.refused("The review refused the change")
+
+	p = start("review: advice\n")
+	if out, err := p.push(); err != nil || !strings.Contains(out, "FAIL  INV-001") {
+		t.Fatalf("advice refused the push, or did not say the breach: %v\n%s", err, out)
+	}
+
+	// Switched off, a rule only a reader could hold is held by nothing, and
+	// the checker refuses that before any session could start.
+	p = start("review: off\n")
+	p.refused("INV-001 is held by nothing")
+
+	// Switched off where every rule has a check, no session is started.
+	p = start("review: off\nrules:\n  - id: INV-001\n    forbid: 'five'\n")
+	if out, err := p.push(); err != nil || p.reviews() != 0 {
+		t.Fatalf("with review off: %v, %d session(s) started\n%s", err, p.reviews(), out)
+	}
+
+	// A rule the design does not define, or a file the change does not
+	// touch, is the session citing what is not there: it refuses nothing.
+	p = start("")
+	p.reviewSays("BREACH INV-099 app/main.txt:4 — no such rule.\nBREACH INV-001 app/other.txt:1 — not in this change.\n\nVERDICT: FAIL\n")
+	if out, err := p.push(); err != nil || strings.Count(out, "cited what it was not given") != 2 {
+		t.Fatalf("an unanchored finding refused the push, or was not said: %v\n%s", err, out)
+	}
+
+	// A session that does not end in a verdict reviewed nothing, and a
+	// change that was not reviewed is not pushed.
+	p = start("")
+	p.reviewSays("I could not finish.\n")
+	p.refused("could not be reviewed")
 }

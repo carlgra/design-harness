@@ -92,6 +92,10 @@ tests:
   - TestNoFileMayBeWhereTheRuleSaysNone
   - TestADocumentOverItsSizeIsSaidAndNotRefused
   - TestADocumentHasNoSizeTheRepositoryDidNotSetItself
+  - TestAChangeTheReviewRefusesIsNotPushed
+  - TestTheReviewerIsHandedTheDesignAndOnlyTheSpinesTheChangeTouches
+  - TestAnInvariantIsHeldByACheckATestOrTheReviewAndNeverByNothing
+  - TestAFindingRefusesOnlyWhereItsRuleAndItsFileAreTheChanges
   - TestAReplacedDocumentStillThereIsNamed
   - TestTheReportCarriesEachRuleAndWhatItFound
   - TestAKnownBreachIsFollowedWhenItsFileMoves
@@ -137,7 +141,10 @@ file saying what is now true.
 
 This repository is a tool for writing down a codebase's design and architecture and
 enforcing them, made for codebases that agents work on: a method, and the scripts that
-enforce it. A design holds what must be governed and nothing else (ADR-0014). The method: each repository has one design document, the code is
+enforce it. It does the work of an architect who reviews every change: it holds the code to
+the rules of the whole repository and to the rules of each area, by a deterministic
+check wherever one can be written and by a model reading the change wherever one
+cannot (ADR-0017). A design holds what must be governed and nothing else (ADR-0014). The method: each repository has one design document, the code is
 derived from it, a machine refuses a push in which the two disagree, and a session
 with no memory is asked whether the document alone is enough to understand the
 repository and to build a change.
@@ -285,6 +292,24 @@ The parts, all under `harness/`:
   is no such word. Then the checker runs `validate:`. It also
   counts the places the document still says `TODO(design)` outside backticks, the
   mark a draft leaves for a person, and reports the count without failing.
+- `cmd/review` reads one change against the design. `safe-push` runs it after the
+  checker, on every push. One session is handed the design, the spine of each area the
+  change touches and no other, the rules a check already holds (to leave alone), and
+  the change: its commits, its note, its files and its diff, a file at a time up to a
+  limit past which the files are named for the session to read. The session may read
+  the repository and write nothing. It answers in a fixed form, `BREACH <id>
+  <file>:<line> — why`, with `UNSTATED` for something the change decides that the
+  design does not say and `UNSURE` for what it could not tell, both advice. The
+  command decides the verdict: a breach counts only if its id is one the design or a
+  handed spine defines and its file is one the change touches; one the change's note
+  lists under `Overruled`, with a reason, is said and stands; a reply that ends in no
+  verdict reviewed nothing and is not a pass. It exits 1 on a refusal and 2 where no
+  review could be made, and `safe-push` pushes on neither. The design's `review:` says
+  `required` (the default), `advice` or `off`. `-commit <rev>` reviews one past change
+  in a checkout of its own, which is how the review is tried against history. The
+  review goes into the pull request's body, or as a comment on one already open.
+  The checker says on every run how the invariants are held: by a check, by a test
+  they name, or by the review; with `review: off`, one held by none of them is refused.
 - `cmd/coldread` puts two questions, comprehension and readiness, each to its own
   session. The comprehension session also lists what the document holds that needs no
   governing, which is advice and no part of its verdict. A session is the `claude` command-line tool in print mode, started with no
@@ -683,6 +708,28 @@ root needs is named in the workflow's comment and set by a person. A root is boo
 
 ## What must always hold
 
+The first four are what the harness is for, in the owner's words of 2026-11-29: it acts
+as a human architect and design reviewer would; it enforces the invariants of the whole
+repository and the design and invariants of each spine; it prefers deterministic checks
+and uses inference where a stated principle needs it; and a design is limited to the
+critical rules that keep the overall design good.
+
+- **INV-029** — Every change pushed through `safe-push` is reviewed against the design
+  and the spine of each area it touches, and a change that breaks a rule they state is
+  not pushed. A change that could not be reviewed is not pushed either.
+  *(`test: TestAChangeTheReviewRefusesIsNotPushed`)*
+- **INV-030** — The reviewer is handed the whole repository's design and the spines of
+  the areas the change touches, and no other spine; a rule a check already holds is
+  named to it as not its to judge, so that inference is spent only where no check can
+  be written. *(`test: TestTheReviewerIsHandedTheDesignAndOnlyTheSpinesTheChangeTouches`)*
+- **INV-031** — Every invariant is held by something: a check, a test it names, or the
+  review. With the review switched off, an invariant with neither a check nor a test is
+  refused. *(`test: TestAnInvariantIsHeldByACheckATestOrTheReviewAndNeverByNothing`)*
+- **INV-032** — The command decides a review's verdict, not the session. A finding
+  refuses only where it names a rule that was handed over and a file the change
+  touches; a finding is overruled only in the change's note, with a reason; a reply
+  with no verdict is not a pass.
+  *(`test: TestAFindingRefusesOnlyWhereItsRuleAndItsFileAreTheChanges`)*
 - **INV-001** — Design before code: no source file exists that the design does not
   account for. *(the checker; `test: TestEveryFileIsAccountedForOrRefused`)*
 - **INV-002** — A test the design names exists, as a whole word, in a test file the
@@ -855,6 +902,9 @@ that due. None is accepted as final.
 | Gap | Today | Destination | Trigger |
 |---|---|---|---|
 | A design holds only what must be governed (ADR-0014) | The prompts and the documents say so; the checker says what each document weighs; the comprehension cold read lists what the document holds that needs no governing, as advice. Whether each rule earns its place is still decided by a person | A cold read whose list is known to be right, tried on designs with planted rules of one function, and then counted in its verdict | The first design merged with rules of one function that the list did not name |
+| ADR-0017: how often the review is wrong | Tried on six planted changes and 20 real ones of one repository, by hand | A set of changes with planted breaches kept in this repository and run against each new prompt and model, and `backtest` replaying the review over a sample of the history, with the rates printed | Before any change to `harness/review/review.md` or its model |
+| ADR-0017: a pull request opened without `safe-push` | It is not reviewed: CI runs the checker and not the review | The CI workflow runs `cmd/review` where the repository gives it a key, and fails as `safe-push` does | The first repository whose pull requests are opened another way |
+| ADR-0017: a change to the design alone | A change that touches no code is not reviewed, so a rule can be weakened with no reader but whoever merges | The review asked of a design change what code it now leaves in breach | The first rule found weakened to let code through |
 | ADR-0014, in this repository | This document is about 1,540 lines, long for the code it governs, and holds how each command works beside what must be governed | Its commands made areas, each with a spine | The next change that adds a section to *How it works* |
 | INV-025 | An entry added to a list by hand is said as a warning and shown in the report, where the change's merge base can be read; in a clone without it nothing is said | Refused where the base can be read, and CI given the history to read it | The first list found longer than it was |
 | INV-024 | A pattern is read a line at a time, so a rule about what spans lines, or about which module imports which, needs a command | A check that reads a language's imports | The first project whose layering rule cannot be a pattern |
@@ -1257,7 +1307,7 @@ and, to be of use, an administrator among those who push.
 ### ADR-0012 — The commands are named for what they do
 
 The command that drafts a design from existing code is `cmd/reverse`, and the one that
-puts a design to sessions with no memory is `cmd/coldread`; their prompts and settings are
+puts a design to sessions with no memory is `cmd/coldread`, and the one that reviews a change against the design is `cmd/review`; their prompts and settings are
 in `harness/reverse/` and `harness/coldread/`. A place a draft could not answer is marked
 `TODO(design)`, and the marks the commands leave in a project's files are
 `<!-- design:skeleton -->` and `<!-- design:project:begin -->` / `:end -->`. They were
@@ -1336,6 +1386,13 @@ documents, standing rules or decision records brings what they govern into the d
 when it adopts the method and retires the old copies; the design does not point at a
 second set that stays in force. Every project that adopts the method so holds its
 standards once, in one format.
+
+The aim, in the owner's words of 2026-11-29, is "only the critical rules to enforce good
+overall design, encapsulation etc", of the kind the twelve-factor app states: few, each
+about how the parts are kept apart and what each may depend on, each one a reviewer can
+hold a change to. Configuration comes from the environment; a service owns its store;
+one area reaches another only through its interface. Rules of that kind, and no manual
+of how the code is written.
 
 This was the purpose from the start and was written nowhere, and what was not written
 was not kept: the README described the mechanics, the drafting prompts said to write
@@ -1425,10 +1482,61 @@ refuses and an area is meant to contain.
 - **Place each past file by the design as it was then.** There was none, or another; the
   question is whether today's boundaries and rules would have held.
 
+### ADR-0017 — Every change is reviewed against the design by a model, and a breach refuses the push
+
+The checker proves what a pattern, a path or a command can. Most of what a design
+decides is not that kind of rule: which part owns which data, what may call what, what
+must happen before what. Those rules said "read at review", and in practice nobody
+read them, so the code drifted from them with every change and the design described a
+repository that no longer existed. The owner, on 2026-11-29: "the whole point of this
+is to be the reviewer that ensures that every PR is in line with the stated design".
+
+So `safe-push` runs `cmd/review` on every push, after the checker. A session reads the
+change's code against the design and the spines of the areas it touches, and names each
+rule the change breaks by id, file and line. A breach refuses the push.
+
+A deterministic check is preferred wherever one can be written: it costs nothing, it is
+never wrong, and it can be tried against the history. The review holds the rest. The
+checker counts, on every run, how many invariants each holds.
+
+A model is sometimes wrong, and the decision is built around that:
+
+- The session reports; the command decides. A finding that cites a rule the session was
+  not handed, or a file the change does not touch, refuses nothing.
+- The session is told to report only what it can anchor to a rule's id and a changed
+  line, and that it is not a general code reviewer.
+- A wrong finding is overruled in the change's note, under `Overruled`, with a reason.
+  That is on the record and is read by whoever merges. There is no flag that skips the
+  review.
+- A repository may set `review: advice` while it learns how the review behaves on its
+  code, or `review: off`, and then the checker refuses every invariant nothing holds.
+
+Tried on 2026-11-29 on a public repository of 5.66 million lines, with a design and one
+spine a model had drafted: four changes each planted to break a different rule (two of
+the design's, two of the spine's) were all refused with the right id and line; two clean
+changes in the same files passed; each took 6 to 12 seconds. Of 20 real merged changes,
+19 passed and one was refused, for adding settings without the defaults and
+documentation files a rule of that repository requires to change together, which the
+change did not touch.
+
+#### Alternatives rejected
+
+- **Keep model verdicts as advice.** That was the decision until now, and it left every
+  rule without a check held by nobody. Advice pasted into a pull request is not read.
+- **Only deterministic checks.** They cannot express most architectural rules, and a
+  design cut down to what a pattern can check is not the design.
+- **Review in CI only.** The push is where the author is, with the change in front of
+  them; CI repeats what was already said. CI running the review as well is still to do.
+- **Let the session's own verdict stand.** Then one invented rule id refuses a change.
+- **A flag to skip the review.** It would be used, and nothing would record why.
+
 ## Files
 
 | File | Purpose |
 |---|---|
+| `harness/cmd/review/` | Reads one change against the design and the spines of the areas it touches, and refuses a change that breaks a rule (ADR-0017). |
+| `harness/review/` | `review.md`, what the reviewing session is told; `review.yaml`, the model and the verdict prefix. |
+| `harness/cmd/check/held.go` | How each invariant is held, and the refusal of one held by nothing (INV-031). |
 | `bootstrap` | Adopts the method in a project: copies `harness/`, then adds what is missing, where the project keeps such things, and overwrites nothing (INV-009). `--update` replaces a project's harness and keeps its settings. |
 | `harness/FRAMEWORK.md` | The method, written for whoever works in a project that uses it. Its presence is how `bootstrap` knows a `harness/` is this one in its current form. |
 | `harness/go.mod`, `harness/go.sum` | The harness's own module, `harness`, with one dependency (ADR-0005). |
