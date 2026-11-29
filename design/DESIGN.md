@@ -95,6 +95,7 @@ tests:
   - TestTheReportCarriesEachRuleAndWhatItFound
   - TestAKnownBreachIsFollowedWhenItsFileMoves
   - TestAChangeIsACommitAgainstItsFirstParent
+  - TestAShallowCloneStartsAtItsOldestCommit
   - TestAChangeThatAddsABreachWouldHaveBeenRefused
   - TestACommandRuleIsTriedInACheckoutOfEachChange
   - TestAreasAreScoredByTheChangesThatStayedInside
@@ -836,9 +837,11 @@ root needs is named in the workflow's comment and set by a person. A root is boo
   taken for a clean tree. *(`test: TestACommandsLinesAreItsBreaches`)*
 - **INV-027** — A backtest changes nothing in the repository: it reads git's objects, and
   a command rule runs in a worktree it removes. A change is a commit set against its
-  first parent. *(`test: TestAChangeThatAddsABreachWouldHaveBeenRefused`, `test:
+  first parent; the commit a shallow clone was cut at is where the history starts, and
+  is not a change. *(`test: TestAChangeThatAddsABreachWouldHaveBeenRefused`, `test:
   TestACommandRuleIsTriedInACheckoutOfEachChange`, `test:
-  TestAChangeIsACommitAgainstItsFirstParent`)*
+  TestAChangeIsACommitAgainstItsFirstParent`, `test:
+  TestAShallowCloneStartsAtItsOldestCommit`)*
 - **INV-028** — A document over its size and a replaced document still on disk are said
   on every run and refuse nothing. *(`test: TestADocumentOverItsSizeIsSaidAndNotRefused`,
   `test: TestAReplacedDocumentStillThereIsNamed`)*
@@ -1531,6 +1534,7 @@ Paths a fault would travel, and the test that walks each:
 - a replaced document still on disk is named — `TestAReplacedDocumentStillThereIsNamed`
 - the report carries each rule, what it found and what was refused — `TestTheReportCarriesEachRuleAndWhatItFound`
 - a merged pull request is one change, set against its first parent — `TestAChangeIsACommitAgainstItsFirstParent`
+- a shallow clone's oldest commit is where the history starts, not a change — `TestAShallowCloneStartsAtItsOldestCommit`
 - a past change that added a breach is named as one the rule would have refused, and nothing is changed — `TestAChangeThatAddsABreachWouldHaveBeenRefused`
 - a command rule is tried only when asked, in a checkout that is removed — `TestACommandRuleIsTriedInACheckoutOfEachChange`
 - areas are scored by the changes that stayed inside one — `TestAreasAreScoredByTheChangesThatStayedInside`

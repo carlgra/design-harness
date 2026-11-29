@@ -88,3 +88,44 @@ func TestAChangeIsACommitAgainstItsFirstParent(t *testing.T) {
 		t.Fatalf("together: %+v %v", pairs, of)
 	}
 }
+
+func TestAShallowCloneStartsAtItsOldestCommit(t *testing.T) {
+	src := t.TempDir()
+	git := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git(src, "init", "-q", "-b", "main")
+	for _, name := range []string{"one", "two", "three"} {
+		os.WriteFile(filepath.Join(src, name+".txt"), []byte(name+"\n"), 0o644)
+		git(src, "add", "-A")
+		git(src, "commit", "-q", "-m", name)
+	}
+	clone := filepath.Join(t.TempDir(), "clone")
+	git(src, "clone", "-q", "--depth", "2", "file://"+src, clone)
+
+	commits, err := Commits(clone, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The clone holds "three" and "two". "two" is where it was cut: git shows
+	// it with no parent, and it is not a change that added two files.
+	if len(commits) != 1 || commits[0].Subject != "three" {
+		t.Fatalf("commits: %+v", commits)
+	}
+	if !reflect.DeepEqual(commits[0].Paths(), []string{"three.txt"}) {
+		t.Fatalf("paths: %v", commits[0].Paths())
+	}
+	blobs, err := Open(clone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer blobs.Close()
+	if got := string(blobs.Read(commits[0].Parent, "two.txt")); got != "two\n" {
+		t.Fatalf("what was there before the first change is read from the commit the clone was cut at: %q", got)
+	}
+}

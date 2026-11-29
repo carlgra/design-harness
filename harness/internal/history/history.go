@@ -9,8 +9,10 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -83,11 +85,18 @@ func CommitsSince(root string, n int, since string) ([]Commit, error) {
 	if err != nil {
 		return nil, err
 	}
+	cut := shallow(root)
 	var commits []Commit
 	for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
 		f := strings.SplitN(line, "\t", 4)
 		if len(f) < 4 {
 			continue
+		}
+		if cut[f[0]] {
+			// A shallow clone ends at a commit git shows without a parent.
+			// It is where the history starts, not a change that added
+			// every file: what it holds was there before.
+			break
 		}
 		c := Commit{Hash: f[0], Parent: emptyTree, Date: f[2], Subject: f[3]}
 		if parents := strings.Fields(f[1]); len(parents) > 0 {
@@ -102,6 +111,28 @@ func CommitsSince(root string, n int, since string) ([]Commit, error) {
 		commits = append(commits, c)
 	}
 	return commits, nil
+}
+
+// shallow is the commits a shallow clone was cut at: each is there, and its
+// parents are not.
+func shallow(root string) map[string]bool {
+	cut := map[string]bool{}
+	path, err := git(root, "rev-parse", "--git-path", "shallow")
+	if err != nil {
+		return cut
+	}
+	path = strings.TrimSpace(path)
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(root, path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return cut
+	}
+	for _, h := range strings.Fields(string(data)) {
+		cut[h] = true
+	}
+	return cut
 }
 
 // parseStatus reads git diff --name-status -z: a status, then one path, or
