@@ -274,7 +274,7 @@ The parts, all under `harness/`:
   A note's date is the `YYYY-MM-DD` its file name opens with, and a section is a
   heading of any level whose title begins with the section's name, case and a leading
   "The" aside, so `## The problem` is the section `Problem`. A decision is defined by a heading that opens with its id, `### ADR-0007 — …`; an
-  invariant by a list item or heading that opens with its id, `- **INV-012** — …`;
+  invariant by a list item or heading that opens with its id and then a dash or a colon, `- **INV-012** — …`, so that a list item which merely begins with an id cites it;
   any other appearance is a citation, and one written `other-repository/ADR-0007` is
   that repository's and is not looked up. The slash is the only form: the name, a
   slash and the id, with nothing between. An id written after a name with a space,

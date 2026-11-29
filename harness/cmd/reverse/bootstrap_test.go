@@ -454,9 +454,16 @@ func TestTheMethodsRulesGoWhereTheRepositorysInstructionsLive(t *testing.T) {
 			}
 
 			// The draft's section for the project goes in the same file.
-			file, err := writeProject(root, "- Build with make.")
-			if err != nil || file != "AGENTS.md" {
-				t.Fatalf("the project's section went to %q (%v)", file, err)
+			// It is drafted as a person would, by the command, with a
+			// session that says its two parts and reads nothing.
+			fake := filepath.Join(t.TempDir(), "claude")
+			reply := "#!/bin/sh\ncat >/dev/null\ncat <<'EOF'\n" + DesignHeader + "\n---\nfiles: ['**']\n---\n\n# drafted\n" + RulesHeader + "\n- Build with make.\nEOF\n"
+			if err := os.WriteFile(fake, []byte(reply), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			out = run(t, "go", "run", ".", "draft", "-root", root, "-claude", fake)
+			if !strings.Contains(out, "wrote the project's section of AGENTS.md") {
+				t.Fatalf("the draft did not say it wrote the project's section to AGENTS.md:\n%s", out)
 			}
 			untouched("after a draft")
 			agents = readIn(t, root, "AGENTS.md")
