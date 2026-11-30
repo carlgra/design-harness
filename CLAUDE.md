@@ -23,14 +23,30 @@ Read `README.md`, then `design/DESIGN.md`. The method this repository works by i
    person merges.
 4. **A new decision is recorded; a change within the decisions in force is not one.** Add
    or amend a decision in `design/DESIGN.md` only when something is newly decided, reversed
-   or renamed. Tuning a value a decision already constrains is code.
-5. **Anything found and not finished is an issue before the conversation ends**, with what
+   or renamed. Tuning a value a decision already constrains is code. Only what
+   must be governed goes in the design: a choice inside one function or file, which
+   whoever edits it can see and change safely, stays in the code.
+5. **A rule's breach is mended, never listed.** Where the checker refuses a breach of a
+   rule (`rules:` in the design or a spine), change the code. The lists under
+   `design/rules/` hold the breaches that were there when a rule was adopted and only
+   shrink: never add a line to one, and when you mend a listed breach run
+   `go -C harness run ./cmd/check -known` to take it off.
+   The push also has the change read against the design and the spine of each area it
+   touches, and refuses one that breaks a rule. Change the code, or amend the rule in
+   the design in the same change with the reason; only where the review is wrong, list
+   the finding in the change's note under `Overruled` with why. Never switch the review off.
+   A change that weakens a rule of the design says so in its note, by the rule's id, or
+   it is refused. A pull request opened without `safe-push` fails the harness check.
+6. **Anything found and not finished is an issue before the conversation ends**, with what
    was seen and what it needs.
 
 ## Before you build
 
 Run the checker, `go -C harness run ./cmd/check`, then read `design/DESIGN.md` for the
-part you are about to change. If what you need is not there, that is the first thing to
+part you are about to change. Where the design divides the code into areas (`spines:` in its
+frontmatter), each area's own rules are in its spine, `design/spines/<area>.md`:
+`go -C harness run ./cmd/check -for <path>...` names the documents to read for the paths
+you are about to change. Read those, and not the spines of other areas. If what you need is not there, that is the first thing to
 fix. When a design change is material, `go -C harness run ./cmd/coldread -change "..."`
 asks two sessions with no memory whether the document explains the repository and whether
 the change could be built from it alone; paste what they say into the pull request. It is
@@ -58,6 +74,10 @@ harness/hooks/install
   under a root.
 - The shell scripts are POSIX `sh`, not bash. They run on macOS and Linux as they come.
 - A test is named for the fault it catches, as a sentence, and the design names it.
-- The prompts under `harness/coldread/` and `harness/reverse/` are code: a change to what
-  a session is told is a change with a note.
+- The prompts under `harness/coldread/`, `harness/reverse/` and `harness/review/` are
+  code: a change to what a session is told is a change with a note. After a change to
+  `harness/review/review.md`, its settings or its cases, run
+  `go -C harness run ./cmd/review -cases` and commit `harness/review/cases.md`.
+- The design is divided into seven areas, each with a spine under `design/spines/`. A
+  rule of one area goes in its spine; `design/DESIGN.md` holds what binds them all.
 <!-- design:project:end -->
