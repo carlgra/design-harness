@@ -133,8 +133,11 @@ still on disk. Neither refuses.
   that is mended is refused until it is taken off, and recording never adds to a list
   that exists; a listed breach that moved to another file is followed, one for one.
   An entry added to a list by any other hand is refused, unless the rule's own check
-  changed in the same change; and where there is a list, and the commit the change
-  branched from cannot be read, that is refused and not passed.
+  changed in the same change, which means what it reads or looks for (`files`,
+  `except`, `forbid`, `require`, `absent`, `run`), not its day; and where there is a
+  list, and the commit the change branched from cannot be read, that is refused and
+  not passed, except in a repository with no remote, which has no default branch to
+  be compared with.
   *(`test: TestAMendedBreachMustComeOffTheList`, `test:
   TestRecordingNeverAddsABreachToAnExistingList`, `test:
   TestAKnownBreachIsFollowedWhenItsFileMoves`, `test:
