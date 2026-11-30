@@ -195,20 +195,11 @@ This repository is divided into seven areas, and uses the method on itself:
 
 Two packages belong to no area, because every area uses them:
 
-- `internal/design` reads the frontmatter and walks the repository for the files a design
-  must account for. In a git repository that is git's view, tracked plus untracked and
-  not ignored; it never enters `.git` or `design/`. Directories are walked on disk,
-  ignored ones included, which is how a nested repository the root's `.gitignore` hides
-  is still found. A directory with a `.git` of its own
-  is one of two things, and the walk enters neither: a nested repository, which has its
-  own design, or a linked worktree, another checkout of this repository, whose files
-  are this repository's already. `go -C harness` moves a command's process into the harness, so a command takes
-  the directory it was typed in from the shell's `$PWD`, and its repository is the
-  nearest directory at or above that holding a design; the shell scripts find the
-  harness from their own path and the repository from git. A test file is recognised
-  by its name: `_test.go`,
-  `test_*.py` or `*_test.py`, `.test.` or `.spec.` in a JavaScript or TypeScript name,
-  and the like for Rust, Java, Kotlin and Ruby. Every command starts here.
+- `internal/design` reads the frontmatter and finds what every command needs: the
+  repository a command was typed in, its harness, the files the design must account
+  for (git's view of the tree, never `.git` or `design/`), the areas and their spines.
+  A directory with a `.git` of its own is another repository or another checkout, and
+  is never walked into. Every command starts here.
 - `internal/session` is the one place a model is started: the arguments, the settings
   file, the runner the tests replace. No session is given a tool that writes (INV-035).
 
@@ -373,19 +364,8 @@ A copy because the hook that guards every push must work offline, from a fresh c
 at the version the project last reviewed; and because a project should be able to read
 and change what refuses its pushes.
 
-What bootstrap writes around the copy fits the repository it finds. The method's rules
-go in the file that holds the repository's standing instructions: `AGENTS.md` where
-`CLAUDE.md` is a link to it or only imports it, or where there is an `AGENTS.md` and no
-`CLAUDE.md` at all, in which case a `CLAUDE.md` that only imports it is written beside
-it; `CLAUDE.md` otherwise. Rules added to a
-file that only points elsewhere are read by the one agent that follows the pointer's
-file and by no other, and those agents are then told nothing of the design, the notes
-or `safe-push`. Bootstrap says which file it chose, because the choice is made from what
-a file contains and a person should see it made. The CI workflow runs on the runner the
-repository's own workflows run on, where they agree on one: a repository that runs
-everything on its own runners may have GitHub's switched off or unpaid for, and a
-required check that never starts blocks every merge. Where they do not agree bootstrap
-does not guess; it keeps the template's runner and says the line is one to check.
+What bootstrap writes around the copy fits the repository it finds: which file holds
+the rules, and which runner CI uses. That is decided in adoption/ADR-0018.
 
 #### Alternatives rejected
 
@@ -398,21 +378,8 @@ does not guess; it keeps the template's runner and says the line is one to check
   brings an interpreter version and a package environment into every hook. What is
   shell, `bootstrap`, `safe-push`, the two hooks and their installer, parses nothing: each only
   drives git, `gh` and the Go commands.
-- **Always add the rules to `CLAUDE.md`.** Where that file is one line importing
-  `AGENTS.md`, an agent that reads `AGENTS.md` directly never sees them, and through a
-  link the rules land in `AGENTS.md` without anyone having decided it.
-- **Write the rules to both files.** Two copies of one rule, and an agent that reads
-  both through the import is handed them twice.
 - **A flag that replaces whatever is in `harness/`.** One mistyped path deletes a
   directory of the project's own. An earlier harness is known by what it holds.
-- **Move a project's instructions into one file for it.** They are the project's;
-  adopting overwrites nothing (adoption/INV-009).
-- **Copy the first `runs-on:` found, or the commonest.** Where workflows differ, either
-  is a guess, and a guess written without a word is what a person does not think to
-  check.
-- **Copy a list or an expression across.** A matrix's value means nothing outside its
-  job, and a list of labels is copied right only by something that understands every
-  form the key takes.
 
 ### ADR-0012 — The commands are named for what they do
 

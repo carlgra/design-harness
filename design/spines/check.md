@@ -41,64 +41,48 @@ The checker and the checks of rules: what is refused on every run, with no judgm
 
 ## How it works
 
-**The files a design accounts for.** Six files at a repository's root need no entry in `files:`, because
-they are how a repository works rather than its code: `README.md`, `CLAUDE.md`,
-`AGENTS.md`, `LICENSE` (with or without `.md` or `.txt`), `.gitignore` and
-`.gitattributes`. A glob is matched one path element at a time: `*` does not cross a
-`/`, an element that is `**` stands for any number of directories, none included, and a
-glob ending `/**` is everything under a directory.
+**The checker**, `check`, loads the design and its spines, refuses what the invariants
+below name, with no judgment, and then runs `validate:`. Under a root it also holds what
+the area `roots` states. `check -for <path>` names the documents to read for a path.
 
-**A rule's check** is what holds the code to a rule a person stated (ADR-0015). An
-entry under `rules:`, in the design or in a spine, names the `id:` of an invariant or a
-decision that document defines and exactly one check: `forbid:`, a regular expression
-no line may match; `require:`, one that some line of every file must match; `absent:`,
-globs no file may be under; or `run:`, a command run from the root, each line of whose
-output is a breach. `files:` and `except:` say which files a pattern reads; a design's
-check reads every file by default, a spine's never reads outside its area. A breach is
-known by its file and the text found, never its line number, so it stays the same
-breach when the lines above it move; a command's `path:line:` prefix is read and the
-line number dropped the same way. The breaches in the tree when a rule is adopted are
-written by `check -known` to `design/rules/<id>.known`, an area's to
-`design/rules/<area>/<id>.known`. The checker allows a breach on the list and refuses
-any other. An entry of the list that is no longer found is refused too, until `check
--known` takes it off, and `check -known` never adds to a list that exists: so a list
-only shrinks, and a breach once mended cannot return. A listed breach found under
-another file, the same text after a rename or a move, is neither new nor mended: the
-checker says it moved, and `check -known` follows it, so the list is no longer for it. A rule with `from:` a date
-reports what it finds as warnings before that day and refuses from it. Where the
-change's merge base with the default branch can be read, an entry added to an existing
-list since then is said as a warning for whoever merges. `check -report <file>` writes
-the run as Markdown, each rule with what is new, what is known, and what the change
-mended or added, and appends the same to a GitHub job's summary where there is one. `safe-push` puts
-that report in the pull request's body where the design gives any rule a check.
+**`files:`** lists the globs the code lives under; a file under none is refused. A glob
+is matched one path element at a time: `*` does not cross a `/`, an element that is `**`
+stands for any number of directories, none included, and a glob ending `/**` is
+everything under a directory. Six files at a repository's root need no entry:
+`README.md`, `CLAUDE.md`, `AGENTS.md`, `LICENSE` (with or without `.md` or `.txt`),
+`.gitignore` and `.gitattributes`.
 
-The checker also weighs each document, says the size of the design and of the largest
-spine on every run, and warns of one over `size:` lines only where the design sets
-itself a size: the method sets none, since what is right depends on the repository; and it names each document under `replaces:`, the design's or a spine's, that is
-still on disk. Neither refuses.
+**Ids.** A decision is defined by a heading that opens with its id, `### ADR-0008 — …`;
+an invariant by a list item or heading that opens with its id and then a dash or a
+colon, `- **INV-002** — …`. Any other appearance is a citation. An id defined twice, or
+cited and defined nowhere, is refused. Another document's id is written as its name, a
+slash and the id, nothing between: `billing/ADR-0007`. Another repository's id is not
+looked up. A bare id, or one after a name and a space, is this document's own.
 
-- `cmd/check`, the checker, loads the design and refuses, in every repository, four
-  things, and under a root three more that are described further down, the map, a
-  citation of the root's, and the contracts rules: a file under no
-  glob in `files:`; a name in `tests:` that appears in no test file the design accounts
-  for; a decision or invariant id defined twice, or cited and defined nowhere; and a
-  change note, dated from `notes: from:`, that lacks a section or leaves one empty.
-  A note's date is the `YYYY-MM-DD` its file name opens with, and a section is a
-  heading of any level whose title begins with the section's name, case and a leading
-  "The" aside, so `## The problem` is the section `Problem`. A decision is defined by a heading that opens with its id, `### ADR-0008 — …`; an
-  invariant by a list item or heading that opens with its id and then a dash or a colon, `- **INV-002** — …`, so that a list item which merely begins with an id cites it;
-  any other appearance is a citation, and one written `other-repository/ADR-0007` is
-  that repository's and is not looked up. The slash is the only form: the name, a
-  slash and the id, with nothing between. An id written after a name with a space,
-  `billing ADR-0008`, is a bare id, this document's own, and is refused when the
-  document does not define it. Every such refusal says how another repository's id is
-  cited. Where the word before the id is a name a citation could be qualified by, the
-  root's, a repository's on the root's map or on this design's own, or an area's, the
-  refusal names the citation it expects, `billing/ADR-0007`; the word is found through
-  a space, backticks, emphasis and a possessive. The document's own name before an id
-  is no such word. Then the checker runs `validate:`. It also
-  counts the places the document still says `TODO(design)` outside backticks, the
-  mark a draft leaves for a person, and reports the count without failing.
+**`notes:`** lists the sections a change note carries and `from:`, the day they are
+asked from (INV-004). A note's date is the `YYYY-MM-DD` its file name opens with. A
+section is a heading of any level whose title begins with the section's name, case and a
+leading "The" aside.
+
+**`rules:`** gives a rule a check (ADR-0015, INV-023). An entry names the `id:` of the
+rule and one of four kinds: `forbid:`, a regular expression no line may match;
+`require:`, one that some line of every file must match; `absent:`, globs no file may be
+under; `run:`, a command run from the root, each line of whose output is a breach.
+`files:` and `except:` say which files a pattern reads; a design's check reads every
+file by default. `from:` is the day the rule refuses from; before it, it warns.
+
+**Known breaches.** `check -known` writes the breaches in the tree when a rule is
+adopted to `design/rules/<id>.known`, an area's to `design/rules/<area>/<id>.known`, and
+later takes mended entries off and follows moved ones (INV-024, INV-025).
+
+**The report.** `check -report <file>` writes the run as Markdown, rule by rule, and
+appends it to a GitHub job's summary where there is one. `safe-push` puts it in the pull
+request's body where the design gives any rule a check.
+
+**Said, not refused.** `size:` is the number of lines a repository sets its documents,
+and `replaces:` names the documents this one stands in for (INV-028). The checker also
+says the size of the design and of the largest spine on every run, and counts each
+`TODO(design)` outside backticks (INV-010).
 
 ## What must always hold
 
