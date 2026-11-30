@@ -125,6 +125,7 @@ rules:                 # the check of a rule this document states (optional); se
     forbid: 'from "(\.\./)+billing/'
     from: 2027-01-01   #   before this day it reports; from it, it refuses
 size: 800              # a size this repository sets its documents (optional; the method sets none)
+review: required       # the review of each change: required (the default), advice or off
 replaces:              # documents the design took its rules from, to be retired (optional)
   - docs/ARCHITECTURE.md
 ---
@@ -313,8 +314,46 @@ is sometimes wrong is switched off.
    `go -C harness run ./cmd/coldread -change-file design/changes/<the note>.md -out coldread.md`,
    and paste `coldread.md` into the pull request.
 6. **Push through the one door**, `harness/safe-push`. It refuses `main`, runs the
-   checker, pushes the branch and opens the pull request. Never type `git push`.
+   checker, has the change reviewed against the design, pushes the branch and opens the
+   pull request with the review in it. Never type `git push`.
 7. **A person merges.** CI ran the checker again; `main` is protected behind it.
+
+### The review of every change
+
+The checker holds the code to what a pattern, a path or a command can prove. Every
+other rule the design states is held by the review: `safe-push` hands one session the
+design, the spine of each area the change touches, and the change, and it names each
+rule the change breaks, by id, file and line. A breach refuses the push.
+
+```
+FAIL  checkout/INV-014: src/checkout/retry.ts:35: retries a charge on a conflict; the rule allows a retry only when the gateway was unreachable.
+review: REFUSED. The change breaks a rule the design states.
+```
+
+There are three ways on, and no flag that skips it:
+
+- **Change the code.**
+- **Amend the rule**, in the design, in the same change, with the reason. Whoever merges
+  reads that.
+- **Overrule the finding**, where the review is wrong: add it to the change's note under
+  a heading `Overruled`, as `- INV-014 src/checkout/retry.ts: why it is not a breach`.
+  It then stands on the record. An item with no reason overrules nothing.
+
+The review also says, without refusing, what the change decides that the design does
+not state (`the design does not say this`), which is the cue to add it, and what it
+could not tell (`unsure`).
+
+Prefer a check to the review wherever a rule can be given one (`rules:`): a check is
+free, exact, and can be tried against the history with `backtest`. The checker says on
+every run how the invariants are held, `28 invariant(s): 5 held by a check, 22 by a test
+they name, 1 by the review of each change`. The frontmatter's `review:` is `required`
+where it is not set; `advice` says a breach and refuses nothing, for the weeks a
+repository spends learning how the review reads its code; `off` runs no session, and
+then the checker refuses every invariant that has neither a check nor a test.
+
+To see what the review would have said of a change already merged:
+`go -C harness run ./cmd/review -commit <rev>`. It needs the `claude` command-line
+tool, logged in; the model is in `harness/review/review.yaml`.
 
 The change ends with `design/DESIGN.md` saying what is now true.
 

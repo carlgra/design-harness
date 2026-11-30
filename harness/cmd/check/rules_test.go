@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -283,5 +284,32 @@ func TestAKnownBreachIsFollowedWhenItsFileMoves(t *testing.T) {
 	res = runChecksOn(repo, day("2026-01-01"))
 	if len(res.Failures) != 1 || !strings.Contains(failures(res), "src/cart/extra.ts:1:") {
 		t.Fatalf("after following, only the new breach is refused:\n%s", failures(res))
+	}
+}
+
+func TestAnInvariantIsHeldByACheckATestOrTheReviewAndNeverByNothing(t *testing.T) {
+	body := "\n# shop\n\n- **INV-001** — Every file is accounted for. *(the checker)*\n- **INV-002** — The cart never imports billing.\n- **INV-003** — A charge is made once.\n  *(test: TestAChargeIsMadeOnce)*\n- **INV-004** — Only billing writes the ledger. *(read at review)*\n"
+	head := "---\nfiles: [src/**]\ntests: [TestAChargeIsMadeOnce]\nrules:\n  - id: INV-002\n    files: ['src/cart/**']\n    forbid: 'billing'\n%s---\n"
+	files := map[string]string{"src/cart/add.ts": "x\n", "src/pay_test.go": "func TestAChargeIsMadeOnce() {}\n"}
+
+	res := runChecksOn(spined(t, fmt.Sprintf(head, "")+body, nil, files), day("2026-01-01"))
+	if res.failed() {
+		t.Fatalf("refused:\n%s", failures(res))
+	}
+	if h := res.Held; h.Check != 2 || h.Test != 1 || h.Review != 1 || len(h.Nothing) != 0 {
+		t.Fatalf("held: %+v", h)
+	}
+
+	// With the review switched off, the rule only a reader could hold is
+	// held by nothing, and that is refused.
+	res = runChecksOn(spined(t, fmt.Sprintf(head, "review: off\n")+body, nil, files), day("2026-01-01"))
+	if len(res.Failures) != 1 || !strings.Contains(res.Failures[0], "INV-004 is held by nothing") {
+		t.Fatalf("want INV-004 refused as held by nothing, got: %v", res.Failures)
+	}
+
+	// As advice, it is said.
+	res = runChecksOn(spined(t, fmt.Sprintf(head, "review: advice\n")+body, nil, files), day("2026-01-01"))
+	if res.failed() || len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "held only by the review") {
+		t.Fatalf("advice: %v %v", res.Failures, res.Warnings)
 	}
 }

@@ -31,6 +31,10 @@ Read `README.md`, then `design/DESIGN.md`. The method this repository works by i
    `design/rules/` hold the breaches that were there when a rule was adopted and only
    shrink: never add a line to one, and when you mend a listed breach run
    `go -C harness run ./cmd/check -known` to take it off.
+   The push also has the change read against the design and the spine of each area it
+   touches, and refuses one that breaks a rule. Change the code, or amend the rule in
+   the design in the same change with the reason; only where the review is wrong, list
+   the finding in the change's note under `Overruled` with why. Never switch the review off.
 6. **Anything found and not finished is an issue before the conversation ends**, with what
    was seen and what it needs.
 

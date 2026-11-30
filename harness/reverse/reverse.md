@@ -200,6 +200,14 @@ the name of the mechanism, such as a database constraint or a CI step, with its 
 as INV-001, or, where the repository's own records already use that id, under the next id
 none of them uses. Never renumber an invariant the repository already has.
 
+**How each rule is held.** Every invariant is held by something. After the rule, say
+which: `*(test: TheTestName)*` where a test that exists proves it; `*(the checker)*`;
+the name of the linter rule or CI step that already enforces it, with its file; or
+`*(the review)*`, which is the session that reads every change against this document
+at the push. Prefer what a machine proves. Write `the review` for a rule no machine
+can prove, and write the rule so that a reader of one change could tell whether the
+change breaks it: what may not be done, where, and to what.
+
 **What no machine proves yet.** One row for every invariant whose proof is
 `read at review`: how it is held today, the test or check that would prove it, and what
 would make writing that due. If every invariant is proved, say so in a sentence and leave

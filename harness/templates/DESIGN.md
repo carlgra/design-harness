@@ -49,6 +49,11 @@ notes:
 # checker says what each document weighs, and a cold read says what in it
 # does not need governing.
 # size: 800
+# The review of every change against this design, by a model, at the push:
+# required (a breach refuses the push; this is what it is without the line),
+# advice (it is said), or off (no session; the checker then refuses every
+# invariant that has no check and names no test).
+# review: required
 # Documents this design took its rules from, each to be retired: the checker
 # names every one still there.
 # replaces:

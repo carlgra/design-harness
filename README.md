@@ -147,14 +147,17 @@ harness/             everything that is copied into a project
                      -for <path> names the documents to read before changing it
   cmd/backtest       try the design against the history: which past changes a rule would have refused,
                      and how many stayed inside one area
+  cmd/review         the reviewer: one session reads each change against the design and the spines of the
+                     areas it touches, and a change that breaks a rule is not pushed
   cmd/coldread       two sessions with no memory read the design, or one area's spine with it: comprehension, readiness
   cmd/reverse        reverse-engineer the design of existing code, whole or one area at a time: survey, skeleton, draft
   cmd/subject        is a commit's subject a Conventional Commit (optional, per repository)
   cmd/branch         is a name a change branch's: feat/ or fix/, or the pattern the design gives
   cmd/sync           at a root: clone and fetch the repositories its design lists
-  safe-push          the one way a branch is pushed: check, push, open the pull request
+  safe-push          the one way a branch is pushed: check, review against the design, push, open the pull request
   hooks/             pre-push and commit-msg, and their installer
   templates/         the design, a change note, CLAUDE.md, the CI workflow
+  review/            what the reviewing session is told, and its settings
   coldread/          the two prompts and their settings
   reverse/           the reverse-engineering prompt and its settings
 design/              this repository's own design, held to the same checker

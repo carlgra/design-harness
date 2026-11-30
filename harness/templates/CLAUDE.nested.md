@@ -45,6 +45,10 @@ decision there applies here unchanged. The method is in `{{HARNESS}}/FRAMEWORK.m
    `design/rules/` hold the breaches that were there when a rule was adopted and only
    shrink: never add a line to one, and when you mend a listed breach run
    `go -C {{HARNESS}} run ./cmd/check -known` to take it off.
+   The push also has the change read against the design and the spine of each area it
+   touches, and refuses one that breaks a rule. Change the code, or amend the rule in
+   the design in the same change with the reason; only where the review is wrong, list
+   the finding in the change's note under `Overruled` with why. Never switch the review off.
 8. **Anything found and not finished is an issue before the conversation ends**, in the
    repository whose scope it falls in, with what was seen and what it needs.
 

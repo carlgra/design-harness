@@ -39,6 +39,7 @@ type Result struct {
 	Sizes    []Size
 	Limit    int
 	Replaced []string
+	Held     Held
 }
 
 func (r *Result) warn(format string, args ...any) {
@@ -68,6 +69,7 @@ func (r *Result) report(w io.Writer, repo *design.Repo) {
 		fmt.Fprintf(w, "harness: %d spine(s), holding %d of those files; the rest are the design's own\n", len(repo.Spines), r.InSpines)
 	}
 	r.reportRules(w)
+	r.reportHeld(w)
 	r.reportSizes(w)
 	if n := unfinished(repo.Body); n > 0 {
 		fmt.Fprintf(w, "harness: %s still says %s in %d place(s): the design is not finished until a person has answered each\n", design.DocPath, Unfinished, n)
@@ -113,6 +115,7 @@ func runChecksOn(repo *design.Repo, today time.Time) *Result {
 	checkRules(repo, today, res)
 	checkSizes(repo, res)
 	checkReplaced(repo, res)
+	checkHeld(repo, res)
 	if notes, err := readNotes(repo.Root); err != nil {
 		res.fail("%s: %v", ChangesDir, err)
 	} else {
@@ -312,12 +315,6 @@ func wholeWord(b []byte, name string) bool {
 
 var (
 	// A decision is defined by a heading that opens with its id.
-	adrDef = regexp.MustCompile(`^#{1,6}\s+(ADR-\d+)\b`)
-	// An invariant is defined by a list item or a heading that opens with
-	// its id, bold or not, and then a dash or a colon before the rule. A
-	// list item that merely begins with an id, "- INV-007 holds here too",
-	// cites it.
-	invDef = regexp.MustCompile(`^\s*(?:[-*]|#{1,6})\s+\*{0,2}(INV-\d+)\*{0,2}\s*(?:—|–|-|:)`)
 	idCite = regexp.MustCompile(`\b(ADR|INV)-\d+\b`)
 )
 
@@ -341,25 +338,7 @@ func checkMap(repo *design.Repo, res *Result) {
 }
 
 // definitions are the ids a design defines, each with how many times.
-func definitions(body string) map[string]int {
-	defined := map[string]int{}
-	fenced := false
-	for _, line := range strings.Split(body, "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "```") {
-			fenced = !fenced
-			continue
-		}
-		if fenced {
-			continue
-		}
-		if m := adrDef.FindStringSubmatch(line); m != nil {
-			defined[m[1]]++
-		} else if m := invDef.FindStringSubmatch(line); m != nil {
-			defined[m[1]]++
-		}
-	}
-	return defined
-}
+func definitions(body string) map[string]int { return design.Definitions(body) }
 
 var qualifier = regexp.MustCompile(`[A-Za-z0-9._-]+$`)
 
