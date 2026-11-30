@@ -28,6 +28,11 @@ refused with the rule named, 27 of 27 clean passed, 20 of 20 answered the same e
 time. `-last 6` on this repository: four passed, two would have been refused, both for
 a rule weakened in a commit whose own note did not name it.
 
+Also here, from trying the adoption fixes on a repository with no design: the design
+template said CI runs the checker again, which is untrue of a repository adopted without
+the workflow. It now says so only where the workflow is there. With that, a fresh draft
+of a small repository passed its first comprehension cold read.
+
 A project that has the harness need do nothing.
 
 ## The alternatives rejected
@@ -46,4 +51,5 @@ A project that has the harness need do nothing.
 - `harness/review/cases.md`: the results.
 - `harness/cmd/review/cases.go`, `cases_test.go`: `bulk`, and its test.
 - `harness/cmd/review/replay.go`, `main.go`: `-last`.
+- `harness/templates/DESIGN.md`: the sentence about CI.
 - `harness/FRAMEWORK.md`, `design/DESIGN.md`, `design/spines/review.md`: what is said of both.
