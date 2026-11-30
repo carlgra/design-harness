@@ -128,6 +128,21 @@ rules:
     files: [harness/**, bootstrap]
     except: ['harness/**/*_test.go']
     forbid: '(?i)elephant|goldfish'
+  # The harness's own architecture, held by checks and not by a reader. Nothing
+  # in it names a path on one person's machine.
+  - id: INV-012
+    files: [harness/**, bootstrap]
+    forbid: '/Users/|/home/[a-z]+/|~/code'
+  # No command gives a session a tool that writes or runs a command, and none
+  # but internal/session writes the flags a session is started with.
+  - id: INV-035
+    files: [harness/**, bootstrap]
+    except: ['harness/**/*_test.go', harness/internal/session/session.go]
+    forbid: '"(Edit|Write|Bash|NotebookEdit|MultiEdit)"|--tools|--allowedTools|--dangerously-skip-permissions|--permission-mode'
+  # Each line printed is a package the harness builds on that is not Go's own,
+  # its own, or the one YAML reader.
+  - id: INV-036
+    run: "go -C harness list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./... | grep -v -e '^harness/' -e '^harness$' -e '^gopkg.in/yaml.v3$' || true"
 # What a note under design/changes/ carries, from the date the rule began.
 notes:
   from: 2026-11-24
@@ -761,6 +776,13 @@ critical rules that keep the overall design good.
   is weakened only on the record: a change that removes, narrows or excepts a rule is
   refused unless its note names the rule.
   *(`test: TestARuleWeakenedRefusesUnlessTheChangesNoteNamesIt`)*
+- **INV-035** — No session the harness starts is given a tool that writes or runs a
+  command: a session reads and answers, and only a command writes. The flags a session
+  is started with are written in `internal/session` and nowhere else, so that there is
+  one place to read what a session can do. *(a check)*
+- **INV-036** — The harness builds on Go's standard library, its own packages and one
+  YAML reader, and on nothing else: a copy in a project brings no other dependency with
+  it. *(a check)*
 - **INV-001** — Design before code: no source file exists that the design does not
   account for. *(the checker; `test: TestEveryFileIsAccountedForOrRefused`)*
 - **INV-002** — A test the design names exists, as a whole word, in a test file the
@@ -831,8 +853,9 @@ critical rules that keep the overall design good.
 - **INV-012** — Nothing under `harness/` needs anything outside it, or names a
   particular project. One test looks outside: `bootstrap_test.go` looks for `bootstrap`
   beside `harness/`, runs it where it finds it, which is here, and skips where it does
-  not, which is in every project's copy. *(read at review; INV-009's test proves a copy
-  works alone)*
+  not, which is in every project's copy. No file in it names a path on one person's
+  machine. *(a check for such paths; the rest by the review; INV-009's test proves a
+  copy works alone)*
 - **INV-013** — The commit convention binds only a repository whose frontmatter asks for it.
   *(`test: TestTheConventionBindsOnlyARepositoryWhoseDesignAsksForIt`, `test:
   TestASubjectThatIsNotConventionalIsRefused`)*
@@ -945,7 +968,7 @@ that due. None is accepted as final.
 | INV-011 | `-set` carries back the settings of a protection that are listed in *How it works*; one the server adds later is dropped by it without a word | `-set` refuses a protection holding a key it does not know | the first one lost |
 | INV-011 | a ruleset's rules are read from the shape the server documents; no ruleset has been read from a live repository by a test | a test against a repository kept for it | the first project protected by a ruleset alone |
 | INV-009 | the runner bootstrap writes into a project's CI workflow is read from the project's other workflows, and a test proves what is written; that the job starts on that runner is seen when the project's first pull request runs | none a test here can give: it is a fact about the project's server | not due |
-| INV-012 | read at review | a test that fails on any `..` path or absolute path in a script, and on a name from a list of project names | the first slip |
+| INV-012 | a check refuses a path on one person's machine; that nothing names a particular project is held by the review | none a pattern can give without a list of every project's name | not due |
 | INV-017 | definitions are read from protobuf only; a contracts repository in another format, OpenAPI or JSON Schema, has its notes held to the block and nothing scanned | a scan per format, behind the same two rules | the first project whose contracts are not protobuf |
 | INV-017 | a contracts repository whose default branch is neither `main` nor `master`, checked out without `origin/HEAD`, as a CI checkout is, is refused until a step sets it | the workflow template sets it after checkout | the first such repository |
 | INV-018 | the test a server names is proved to exist, not to exercise the definition | none a machine can give: it is read at review | not due |
