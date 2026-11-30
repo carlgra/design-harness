@@ -124,7 +124,7 @@ rules:                 # the check of a rule this document states (optional); se
     except: [src/billing/**]
     forbid: 'from "(\.\./)+billing/'
     from: 2027-01-01   #   before this day it reports; from it, it refuses
-size: 600              # lines above which the checker says a document is too long (optional)
+size: 800              # a size this repository sets its documents (optional; the method sets none)
 replaces:              # documents the design took its rules from, to be retired (optional)
   - docs/ARCHITECTURE.md
 ---
@@ -280,7 +280,7 @@ that belongs in the design.
    id its document does not define.
 
 It says, and does not refuse: a breach before its rule's day, a document over `size:`
-lines (600 where the design sets none), an entry added to a list of known breaches in
+lines where the design sets itself one (the method sets none), an entry added to a list of known breaches in
 this change, and a document under `replaces:` that is still on disk.
 
 Then it runs `validate:`. There are always two fixes: amend the design, or change the

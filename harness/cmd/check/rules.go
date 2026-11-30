@@ -282,16 +282,19 @@ func sizes(repo *design.Repo) []Size {
 	return out
 }
 
-// checkSizes says of each document what it weighs, and warns of one over the
-// size the design sets. It refuses nothing: a document is cut down by a
-// person, into a spine or out of the design, not by a failed push.
+// checkSizes says of each document what it weighs, and where the design sets
+// itself a size, warns of one over it. There is no size of the method's own:
+// what is right for a design depends on the repository, and whether a
+// document holds only what must be governed is asked of a cold read, not
+// counted in lines. It refuses nothing: a document is cut down by a person,
+// into a spine or out of the design, not by a failed push.
 func checkSizes(repo *design.Repo, res *Result) {
 	limit := repo.Design.Size
-	if limit <= 0 {
-		limit = design.DefaultSize
-	}
 	res.Limit = limit
 	res.Sizes = sizes(repo)
+	if limit <= 0 {
+		return
+	}
 	for _, s := range res.Sizes {
 		if s.Lines > limit {
 			res.warn("%s is %d lines, over the %d a document is to stay under (size:). What binds one area belongs in its spine; what binds nothing belongs in neither", s.Path, s.Lines, limit)
@@ -381,7 +384,7 @@ func (r *Result) Markdown(repo *design.Repo) string {
 		b.WriteString("| Document | Lines | Tokens, about |\n|---|---|---|\n")
 		for _, s := range r.Sizes {
 			over := ""
-			if s.Lines > r.Limit {
+			if r.Limit > 0 && s.Lines > r.Limit {
 				over = fmt.Sprintf(" (over %d)", r.Limit)
 			}
 			fmt.Fprintf(&b, "| %s | %d%s | %s |\n", s.Path, s.Lines, over, thousands(s.Tokens()))

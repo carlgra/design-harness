@@ -44,9 +44,11 @@ notes:
 #     except: [src/billing/**]
 #     forbid: 'from "(\.\./)+billing/'
 #     from: 2027-01-01
-# The number of lines above which the checker says this document, or a
-# spine, has outgrown what is read before a change. Without it, 600.
-# size: 600
+# A number of lines this repository sets itself: above it the checker says
+# that this document, or a spine, is over. Without it there is none; the
+# checker says what each document weighs, and a cold read says what in it
+# does not need governing.
+# size: 800
 # Documents this design took its rules from, each to be retired: the checker
 # names every one still there.
 # replaces:
