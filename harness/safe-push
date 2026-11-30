@@ -286,9 +286,16 @@ step "Review against the design"
 # THE CHECKER PROVES WHAT A PATTERN OR A COMMAND CAN. Every other rule the
 # design states is held here: one session reads this change's code against
 # the design and the spine of each area it touches, and names each rule the
-# change breaks, by id, file and line. A breach refuses the push. There is no
-# flag to skip it: the design says `review: advice` or `review: off`, on the
-# record, or the change's note lists a wrong finding under Overruled.
+# change breaks, by id, file and line. A breach refuses the push, and so does
+# a rule the change weakens without its note saying so: a change to the design
+# alone is reviewed too. There is no flag to skip it: the design says
+# `review: advice` or `review: off`, on the record, or the change's note lists
+# a wrong finding under Overruled.
+#
+# The review ends with its record, one line naming the commit reviewed, and
+# the pull request carries it. The check on the server refuses a pull request
+# whose head has no such record, so one opened without this script is not
+# merged unreviewed.
 REVIEW="$(mktemp)"
 REVIEWER="$(mktemp -d)"
 trap 'rm -rf "$REPORT" "$REVIEW" "$REVIEWER"' EXIT
@@ -364,6 +371,19 @@ step "Push"
 # --force-with-lease permits the rebase a stacked branch needs and refuses if
 # the remote moved since the last fetch, so a push never silently discards a
 # commit. The pre-push hook runs the checker once more on the way out.
+#
+# A pull request already open keeps its body; the review of what is about to
+# be pushed is added as a comment, so that each push's review is on the
+# record. It is added BEFORE the push: the server's check starts at the push
+# and looks for the record of the commit it was handed.
+EXISTING=""
+if [ "$OPEN_PR" -eq 1 ]; then
+  EXISTING=$(gh api "repos/$REPO/pulls?head=$OWNER:$BRANCH&state=open" --jq '.[0].html_url // empty' 2>/dev/null || true)
+  if [ -n "$EXISTING" ] && [ -s "$REVIEW" ]; then
+    gh api "repos/$REPO/issues/${EXISTING##*/}/comments" --method POST -f body="$(cat "$REVIEW")" --silent >/dev/null 2>&1 \
+      || die "The review could not be recorded on $EXISTING, and the server's check refuses a push with no record. Nothing pushed."
+  fi
+fi
 git push --force-with-lease --set-upstream origin "$BRANCH"
 
 # --------------------------------------------------------------------------
@@ -374,17 +394,9 @@ if [ "$OPEN_PR" -eq 0 ]; then
 fi
 
 step "Pull request"
-EXISTING=$(gh api "repos/$REPO/pulls?head=$OWNER:$BRANCH&state=open" --jq '.[0].html_url // empty' 2>/dev/null || true)
 if [ -n "$EXISTING" ]; then
   echo "  already open: $EXISTING"
-  echo "  (the push above updated it)"
-  # A pull request already open keeps its body; the review of what was just
-  # pushed is added as a comment, so that each push's review is on the record.
-  if [ -s "$REVIEW" ]; then
-    NUMBER=${EXISTING##*/}
-    gh api "repos/$REPO/issues/$NUMBER/comments" --method POST -f body="$(cat "$REVIEW")" --silent >/dev/null 2>&1 \
-      || echo "  (the review could not be added as a comment)"
-  fi
+  echo "  (the push above updated it, and its review is a comment there)"
 else
   PR_BODY=$(git log "origin/$MAIN..$BRANCH" --format='### %s%n%n%b')
   if grep -q '^| Rule |' "$REPORT" 2>/dev/null; then
