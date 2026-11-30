@@ -30,7 +30,10 @@ The review of each change against the design, by a model, and what keeps it hone
   lists under `Overruled`, with a reason, is said and stands; a reply that ends in no
   verdict reviewed nothing and is not a pass. It exits 1 on a refusal and 2 where no
   review could be made, and `safe-push` pushes on neither. The design's `review:` says
-  `required` (the default), `advice` or `off`. `-commit <rev>` reviews one past change
+  `required` (the default), `advice` or `off`. `-last <n>` reviews each of the last n changes
+  of the branch in turn and says how many it would have refused, which is how the
+  review is tried on a repository's own history before its word is trusted there; it
+  keeps nothing and refuses nothing. `-commit <rev>` reviews one past change
   in a checkout of its own, which is how the review is tried against history. The
   review goes into the pull request's body, or as a comment on one already open.
   A change to the design or a spine is reviewed like any other, with or without code:

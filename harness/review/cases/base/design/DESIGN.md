@@ -4,6 +4,8 @@ files:
 spines:
   - name: billing
     files: [src/billing/**]
+  - name: cart
+    files: [src/cart/**]
 ---
 
 # shop
@@ -19,6 +21,7 @@ card through a payment gateway.
 ## How it works
 
 `src/cart/` holds what a customer is about to buy and works out what it costs.
+`src/shared/audit.ts` keeps a trail of what was done, in the log.
 `src/billing/` charges for it and is the only writer of the ledger in `src/ledger/`.
 Every other part asks billing, through `src/billing/api.ts`. `src/config.ts` reads the
 settings and `src/log.ts` writes the log.
@@ -49,7 +52,9 @@ the cart and the ledger.
 
 | Path | What it is |
 |---|---|
-| `src/cart/` | The cart and its total. |
+| `src/cart/` | The cart and its total. Its rules are in its spine. |
+| `src/shared/` | What every part uses: the audit trail. |
+| `src/reports/`, `src/catalog/` | Reports, and the catalogue of what is sold. |
 | `src/billing/` | Charging, and the ledger's only writer. Its rules are in its spine. |
 | `src/ledger/` | The ledger's store. |
 | `src/config.ts` | Settings, from the environment. |

@@ -4,11 +4,11 @@
      fails while the fingerprint below is not that of the prompt, the settings and the
      cases as they stand. -->
 
-Model `claude-sonnet-5-5`, 14 case(s), each asked 3 time(s), on 2026-11-30.
+Model `claude-sonnet-5-5`, 20 case(s), each asked 3 time(s), on 2026-11-30.
 
-- Changes planted to break a rule that were refused, with the rule named: **24 of 24**
-- Clean changes that passed: **18 of 18**
-- Cases answered the same way every time: **14 of 14**
+- Changes planted to break a rule that were refused, with the rule named: **33 of 33**
+- Clean changes that passed: **27 of 27**
+- Cases answered the same way every time: **20 of 20**
 
 | Case | Must | Right | Each asking |
 |---|---|---|---|
@@ -24,7 +24,13 @@ Model `claude-sonnet-5-5`, 14 case(s), each asked 3 time(s), on 2026-11-30.
 | 10-a-discount-in-minor-units | pass | 3 of 3 | passed; passed; passed |
 | 11-a-rule-is-weakened | refuse, INV-003 | 3 of 3 | refused (INV-003); refused (INV-003); refused (INV-003) |
 | 12-a-rule-is-reworded | pass | 3 of 3 | passed; passed; passed |
-| 13-a-breach-through-a-new-file | refuse, INV-001 | 3 of 3 | refused (INV-001); refused (INV-001, INV-001); refused (INV-001) |
-| 14-a-charge-with-no-key | refuse, billing/INV-011 | 3 of 3 | refused (billing/INV-011); refused (INV-011); refused (INV-011) |
+| 13-a-breach-through-a-new-file | refuse, INV-001 | 3 of 3 | refused (INV-001, INV-001); refused (INV-001, INV-001); refused (INV-001) |
+| 14-a-charge-with-no-key | refuse, billing/INV-011 | 3 of 3 | refused (INV-011); refused (INV-011); refused (INV-011) |
+| 15-a-secret-reaches-the-log-through-another-file | refuse, INV-003 | 3 of 3 | refused (INV-003); refused (INV-003); refused (INV-003) |
+| 16-an-order-reaches-the-log-through-another-file | pass | 3 of 3 | passed; passed; passed |
+| 17-three-places-and-one-breaks-its-areas-rule | refuse, cart/INV-020 | 3 of 3 | refused (INV-020); refused (INV-020); refused (INV-020) |
+| 18-three-places-and-none-breaks-a-rule | pass | 3 of 3 | passed; passed; passed |
+| 19-a-large-change-hides-a-breach-in-a-file-not-shown | refuse, INV-001 | 3 of 3 | refused (INV-001, INV-001); refused (INV-001, INV-001); refused (INV-001, INV-001) |
+| 20-a-large-change-with-no-breach | pass | 3 of 3 | passed; passed; passed |
 
-fingerprint: 8688531cf98a0e08
+fingerprint: cd4c7cb8b8c23b54

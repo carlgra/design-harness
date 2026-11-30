@@ -117,6 +117,7 @@ func main() {
 	baseFlag := flag.String("base", "", "review HEAD against this commit (default: where the branch left the default branch)")
 	commitFlag := flag.String("commit", "", "review this one past commit against its first parent, read in a checkout of its own")
 	outFlag := flag.String("out", "", "also write the review as Markdown to this file")
+	lastFlag := flag.Int("last", 0, "review each of the last N changes on this branch as -commit does, and say how many the review would have refused: how the review does on this repository's own history")
 	casesFlag := flag.Bool("cases", false, "try the review on the kept cases under the harness's review/cases, each a change with a planted breach or a clean one beside it, and write how it did to review/cases.md")
 	runsFlag := flag.Int("runs", 3, "with -cases: how many times each case is asked, to see whether the answer holds")
 	recordedFlag := flag.String("recorded", "", "run no session: read a pull request's text on standard input and refuse unless it records a review of this commit")
@@ -165,6 +166,9 @@ func main() {
 		fatal(err)
 	}
 
+	if *lastFlag > 0 {
+		os.Exit(replay(root, harness, *claudeFlag, *lastFlag))
+	}
 	if *casesFlag {
 		os.Exit(tryCases(harness, string(prompt), set, *claudeFlag, *runsFlag))
 	}

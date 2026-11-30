@@ -21,7 +21,8 @@ import (
 // harness's review/cases is a small repository, base/, with a design and a
 // spine, and beside it one directory to a case: after/ holds the files the
 // case's change writes, and expect says what the review must do with it,
-// `REFUSE <rule id>` or `PASS`. The cases come in pairs: a change planted to
+// `REFUSE <rule id>` or `PASS`. A case may also have a file bulk, which makes
+// its change hundreds of files, more than is handed over whole. The cases come in pairs: a change planted to
 // break a rule, and one in the same file that comes close and breaks nothing.
 //
 // `review -cases` builds each case as a real change in a repository of its
@@ -115,6 +116,9 @@ func build(base string, c Case, root string) (Change, error) {
 	if err := copyTree(filepath.Join(c.Dir, "after"), root); err != nil {
 		return Change{}, err
 	}
+	if err := writeBulk(c, root); err != nil {
+		return Change{}, err
+	}
 	subject := "feat: " + strings.ReplaceAll(c.Name, "-", " ")
 	if b, err := os.ReadFile(filepath.Join(c.Dir, "subject")); err == nil && strings.TrimSpace(string(b)) != "" {
 		subject = strings.TrimSpace(string(b))
@@ -125,6 +129,43 @@ func build(base string, c Case, root string) (Change, error) {
 		}
 	}
 	return changeBetween(root, rev(root, "HEAD^1"), rev(root, "HEAD"))
+}
+
+// writeBulk writes the many files of a case whose change is too large to hand
+// over whole. They are made here and not kept, so that a case of hundreds of
+// files is one line: `<count> <path with %d> <bytes>` in the case's file bulk.
+// What they hold is the same every time.
+func writeBulk(c Case, root string) error {
+	b, err := os.ReadFile(filepath.Join(c.Dir, "bulk"))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		var count, size int
+		var pattern string
+		if _, err := fmt.Sscanf(line, "%d %s %d", &count, &pattern, &size); err != nil || count < 1 || size < 1 || !strings.Contains(pattern, "%") {
+			return fmt.Errorf("case %s: bulk: want `<count> <path with %%d> <bytes>`, got %q", c.Name, line)
+		}
+		for i := 0; i < count; i++ {
+			p := filepath.Join(root, filepath.FromSlash(fmt.Sprintf(pattern, i)))
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				return err
+			}
+			text := &strings.Builder{}
+			fmt.Fprintf(text, "// Item %d of the catalogue.\nexport const item%d = {\n", i, i)
+			for n := 0; text.Len() < size; n++ {
+				fmt.Fprintf(text, "  field%d: \"value %d of item %d\",\n", n, n, i)
+			}
+			text.WriteString("};\n")
+			if err := os.WriteFile(p, []byte(text.String()), 0o644); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Asking is one answer to one case.
