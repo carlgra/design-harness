@@ -306,6 +306,10 @@ set +e
 "$REVIEWER/review" -harness "$HARNESS" -base "$(git merge-base "origin/$MAIN" HEAD)" -out "$REVIEW"
 REVIEWED=$?
 set -e
+# The review is kept beside the repository's git data as well, for a server
+# this script opens no pull request on: whoever opens it puts the review in.
+KEPT="$(git rev-parse --absolute-git-dir)/harness-review.md"
+if [ -s "$REVIEW" ]; then cp "$REVIEW" "$KEPT"; else rm -f "$KEPT"; fi
 case "$REVIEWED" in
   0) ;;
   1) die "The review refused the change: it breaks a rule the design states. Nothing pushed." ;;
@@ -390,6 +394,10 @@ git push --force-with-lease --set-upstream origin "$BRANCH"
 if [ "$OPEN_PR" -eq 0 ]; then
   step "Done"
   echo "  pushed $BRANCH (PR skipped)"
+  if [ -s "$KEPT" ]; then
+    echo "  the review of this push is in $KEPT"
+    echo "  put it in the pull request you open: it carries the record a check on the server can read"
+  fi
   exit 0
 fi
 

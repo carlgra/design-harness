@@ -348,11 +348,21 @@ removes, narrows or gives an exception to is refused unless the change's note na
 rule: write in the note which rule is weakened and why, and it is pushed, with the
 weakening put first in the pull request for whoever merges.
 
-The review is recorded in the pull request, and the harness check in CI refuses a pull
-request whose head has no record of a review that passed. So a branch pushed some other
-way, with a pull request opened by hand, is not merged unreviewed: push it with
-`harness/safe-push`. Give the repository the secret `ANTHROPIC_API_KEY` and CI makes the
-review itself. The pull request also says, first, when findings were overruled, when the
+`safe-push` reviews what it pushes. What stops a change that never came through it is a
+step in your CI, and that step is yours to wire, because it depends on your server and
+your runners. The harness gives two commands for it, and the workflow `bootstrap` writes
+names them in a comment:
+
+- `go -C harness run ./cmd/review -base <ref>` makes the review in CI. The runner needs
+  the `claude` command-line tool, logged in or given a key. It exits non-zero on a breach.
+- `go -C harness run ./cmd/review -recorded <commit>` runs no session. Give it the pull
+  request's text on standard input, body and comments, and it exits non-zero unless
+  that holds the record of a review of that commit that passed. `safe-push` puts the
+  review, with its record, in the pull request it opens on GitHub. On any other server,
+  push with `--no-pr`: the review is kept at `.git/harness-review.md`, and you put it in
+  the pull request you open.
+
+The review also says, first, when findings were overruled, when the
 session was run by something other than the `claude` tool, and when the same code was
 refused before it passed.
 

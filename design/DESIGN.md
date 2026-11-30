@@ -136,8 +136,8 @@ push script, the hooks, the templates and
 the method written out in full, `harness/FRAMEWORK.md`. `bootstrap` copies `harness/`
 into a project that already exists and adds what is missing around it. `design/` is
 this repository's own design and the spines of its seven areas, held to the same
-checker and the same review, so that the method is used on itself. Beside them is this repository's own CI workflow, which is the same file `bootstrap`
-gives a project.
+checker and the same review, so that the method is used on itself. Beside them is this repository's own CI workflow: the one `bootstrap` gives a project,
+with a step added that holds a pull request to having been reviewed.
 
 It holds no project's design but its own, and nothing that names a particular project.
 It is not a library a project depends on: a project gets a copy and owns it (ADR-0005),
@@ -177,8 +177,9 @@ what is now true. `safe-push` is the one way it is pushed, and it runs, in order
    line. The command decides from what it reports, and a breach refuses the push
    (ADR-0017).
 3. **The push and the pull request**, which carries the checker's report and the
-   review. CI runs the checker again and holds the pull request to having been
-   reviewed. A person merges.
+   review. CI runs the checker again. Holding a pull request to having been reviewed
+   is a step in a project's CI that its implementer wires, from two commands the
+   harness gives (review/INV-033). A person merges.
 
 This repository is divided into seven areas, and uses the method on itself:
 
@@ -558,8 +559,9 @@ A model is sometimes wrong, and the decision is built around that:
   code, or `review: off`, and then the checker refuses every invariant nothing holds.
 
 A review that can be gone around holds nothing, so each way around it found is closed
-or said (review/INV-033, review/INV-034). A pull request opened without `safe-push` fails the harness
-check, which runs the review or asks for its record. A change to the design alone is
+or said (review/INV-033, review/INV-034). A pull request opened without `safe-push` is caught by a
+step in CI, which runs the review or asks for its record; the harness gives the commands
+and each project wires the step, as this repository's own workflow does. A change to the design alone is
 reviewed, and a rule weakened without the change's note naming it is refused: the
 design can always be changed, and never in passing. A session run by something other
 than `claude`, findings the author overruled, and code that passed only on being asked
@@ -577,8 +579,7 @@ prompt, the model or the cases change without the review being tried on them aga
 - **Only deterministic checks.** They cannot express most architectural rules, and a
   design cut down to what a pattern can check is not the design.
 - **Review in CI only.** The push is where the author is, with the change in front of
-  them; CI repeats what was already said. CI is the second line: it runs the review where
-  it has a key and otherwise refuses a pull request with no record of one.
+  them; CI repeats what was already said. CI is the second line, and a project wires it.
 - **Let the session's own verdict stand.** Then one invented rule id refuses a change.
 - **A flag to skip the review.** It would be used, and nothing would record why.
 
