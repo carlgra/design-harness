@@ -5,8 +5,6 @@
 # harness's own tests, and the checker, which proves every file is accounted
 # for by design/DESIGN.md and every test it names exists, then runs the
 # design's validate: command. A branch that passes locally passes here.
-# On a pull request it also holds the change to the review against the design:
-# see the last step.
 #
 # If validate: needs a toolchain other than Go, set it up in a step before
 # "check".
@@ -20,16 +18,8 @@ on:
 jobs:
   harness:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-      issues: read
     steps:
       - uses: actions/checkout@v4
-        with:
-          # Every branch, so that the review can tell this change from what
-          # is merged.
-          fetch-depth: 0
 
       - uses: actions/setup-go@v5
         with:
@@ -44,29 +34,21 @@ jobs:
       - name: check
         run: go -C harness run ./cmd/check
 
-      # Every change is reviewed against the design before it is merged. Where
-      # this repository has the secret ANTHROPIC_API_KEY, the review is made
-      # here, by the claude tool. Where it has not, harness/safe-push made it
-      # before the push and left its record in the pull request, and this
-      # refuses a pull request whose head has no record of a review that
-      # passed: one opened without safe-push was never reviewed.
-      - name: review
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          PR: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BASE: origin/${{ github.base_ref }}
-        run: |
-          if [ -n "$ANTHROPIC_API_KEY" ]; then
-            npm install --global @anthropic-ai/claude-code
-            go -C harness build -o "$RUNNER_TEMP/review" ./cmd/review
-            "$RUNNER_TEMP/review" -base "$BASE"
-          else
-            {
-              gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.body // ""'
-              gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
-                --jq '.[] | select(.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR") | .body'
-            } | go -C harness run ./cmd/review -recorded "$HEAD_SHA" -base "$BASE"
-          fi
+      # THE REVIEW, IN CI, IS YOURS TO WIRE. harness/safe-push reviews every
+      # change against the design before it pushes, and refuses one that breaks
+      # a rule. What stops a change that never came through safe-push is a step
+      # here, and how it runs depends on your server and your runners, so the
+      # harness gives the two commands and writes no step:
+      #
+      #   review                      makes the review here. It needs the claude
+      #                               command-line tool on the runner, logged in
+      #                               or given a key, and exits non-zero on a
+      #                               breach.  -base <ref> names what the change
+      #                               is read against.
+      #   review -recorded <commit>   runs no session. It reads the pull request's
+      #                               text on standard input and exits non-zero
+      #                               unless that holds the record safe-push
+      #                               left of a review of that commit that passed.
+      #
+      # Both are run as `go -C harness run ./cmd/review ...`, from this
+      # repository's directory, with the whole history checked out.

@@ -43,8 +43,14 @@ The review of each change against the design, by a model, and what keeps it hone
   reads a pull request's text and refuses unless it records a review of that commit
   that passed, by `claude`, on the configured model. The default branch merged into
   the pull request since the review does not undo it; a commit of the change's own
-  does. The CI workflow runs the review itself where the repository has the secret
-  `ANTHROPIC_API_KEY`, and `review -recorded` where it has not. Each answer is also
+  does. Which of the two a project's CI runs, and how, is its implementer's to
+  decide: servers and runners differ, so the workflow `bootstrap` writes runs the
+  checker and names the two commands in a comment, with no step for either. This
+  repository's own workflow runs the review where it has the secret
+  `ANTHROPIC_API_KEY` and `review -recorded` where it has not. `safe-push` puts the
+  review in the pull request where it opens one, and always keeps the last one at
+  `harness-review.md` in git's own directory, which with `--no-pr` it names for whoever
+  opens the pull request by hand. Each answer is also
   kept in git's own directory by the tree that was read, and a pass of a tree that
   was refused before says so in the pull request. What whoever merges must see is put
   first in the review: a stand-in, findings overruled, rules weakened, an earlier
@@ -64,9 +70,11 @@ The review of each change against the design, by a model, and what keeps it hone
 
 ## What must always hold
 
-- **INV-033** — A pull request passes the harness check only where its change was
-  reviewed: by the review run in CI, or by a record in the pull request of a review of
-  its head that passed, made by `claude` on the configured model. A session run by
+- **INV-033** — The harness gives a server's check what it needs to hold a pull request
+  to having been reviewed, and leaves the wiring to the project: `review` makes the
+  review there, and `review -recorded` passes only a record of a review of the pull
+  request's head that passed, made by `claude` on the configured model. In this
+  repository the harness check runs one or the other. A session run by
   anything else, and code that was refused before it passed unchanged, are said at the
   top of the review. *(`test: TestAPullRequestIsReviewedOnlyWhereItRecordsAReviewOfItsHead`,
   `test: TestCodeRefusedAndThenPassedUnchangedSaysSo`, `test: TestTheReviewIsNotGoneAround`)*
@@ -86,6 +94,7 @@ that due. None is accepted as final.
 
 | Gap | Today | Destination | Trigger |
 |---|---|---|---|
+| INV-033: a project's CI | The workflow `bootstrap` writes holds no pull request to having been reviewed until the project's implementer adds the step, and nothing says whether they have | The checker saying, where it can read the workflow, that no step runs the review | The first project found merging changes that were never reviewed |
 | INV-033: the record is text | The record of a review is a line in the pull request, which anyone who can write there can type; it stops a pull request opened without `safe-push`, not a forgery. In this repository CI has no key, so the record is all it reads | CI runs the review itself wherever it is given a key, and a repository that needs proof against forgery gives it one | The first record found that no review made |
 | INV-033: asking again | Each answer is kept in git's own directory on the machine that asked; a fresh clone, or a deleted file, has none | The answers kept where the pull request is, by the tree read | The first change passed on a second machine after a refusal |
 

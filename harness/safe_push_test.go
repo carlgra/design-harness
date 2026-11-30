@@ -545,6 +545,11 @@ func TestTheReviewIsNotGoneAround(t *testing.T) {
 	if !strings.Contains(out, "not the claude tool") {
 		t.Fatalf("a session run by something else was not said to be:\n%s", out)
 	}
+	// No pull request is opened here, so the review is kept for whoever opens it.
+	kept, err := os.ReadFile(filepath.Join(p.dir, ".git", "harness-review.md"))
+	if err != nil || !strings.Contains(string(kept), "<!-- design-review head=") || !strings.Contains(out, "harness-review.md") {
+		t.Fatalf("the review of a push with no pull request was not kept, or not named: %v\n%s", err, out)
+	}
 
 	// The rule is loosened, and no note says so.
 	p.write("design/DESIGN.md", strings.Replace(fmt.Sprintf(ruled, ""), "never holds the word four", "seldom holds the word four", 1))
