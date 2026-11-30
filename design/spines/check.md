@@ -29,6 +29,7 @@ tests:
   - TestADocumentHasNoSizeTheRepositoryDidNotSetItself
   - TestTheCheckerCountsWhatTheNotesOverrule
   - TestAReplacedDocumentStillThereIsNamed
+  - TestAnOldDocumentIsReplacedByOneDocument
   - TestTheReportCarriesEachRuleAndWhatItFound
   - TestAKnownBreachIsFollowedWhenItsFileMoves
 ---
@@ -145,10 +146,12 @@ still on disk. Neither refuses.
 - **INV-026** — A command that fails and prints no breach could not be run, and is never
   taken for a clean tree. *(`test: TestACommandsLinesAreItsBreaches`)*
 - **INV-028** — A document over the size its repository set and a replaced document
-  still on disk are said on every run and refuse nothing; where no size is set, none is
+  still on disk are said on every run and refuse nothing, and so is an old document that
+  two documents list under `replaces:`, since one document replaces each; where no size is set, none is
   applied. *(`test: TestADocumentOverItsSizeIsSaidAndNotRefused`, `test:
   TestADocumentHasNoSizeTheRepositoryDidNotSetItself`,
-  `test: TestAReplacedDocumentStillThereIsNamed`)*
+  `test: TestAReplacedDocumentStillThereIsNamed`, `test:
+  TestAnOldDocumentIsReplacedByOneDocument`)*
 
 ## What no machine proves yet
 

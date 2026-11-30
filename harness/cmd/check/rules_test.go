@@ -238,6 +238,22 @@ func TestAReplacedDocumentStillThereIsNamed(t *testing.T) {
 	}
 }
 
+// One document takes over an old one's rules. An old document listed under
+// replaces: by the design and by a spine is said, so that whoever deletes it
+// knows which of the two holds what it said.
+func TestAnOldDocumentIsReplacedByOneDocument(t *testing.T) {
+	head := "---\nfiles: [src/**, docs/**]\nspines:\n  - name: cart\n    files: [src/cart/**]\nreplaces: [docs/ARCHITECTURE.md]\n---\n\n# shop\n"
+	spine := "---\ntests: []\nreplaces: [docs/ARCHITECTURE.md]\n---\n\n# cart\n"
+	repo := spined(t, head, map[string]string{"cart": spine}, map[string]string{"src/cart/a.ts": "x\n", "src/b.ts": "x\n"})
+	res := runChecksOn(repo, day("2026-01-01"))
+	if res.failed() {
+		t.Fatalf("refused:\n%s", failures(res))
+	}
+	if said := strings.Join(res.Warnings, "\n"); !strings.Contains(said, "docs/ARCHITECTURE.md is under replaces: in both design/DESIGN.md and design/spines/cart.md") {
+		t.Fatalf("a document two documents claim was not said: %v", res.Warnings)
+	}
+}
+
 func TestTheReportCarriesEachRuleAndWhatItFound(t *testing.T) {
 	repo := spined(t, ruledHead, nil, map[string]string{"src/cart/add.ts": "import { charge } from \"../billing/charge\"\n"})
 	res := runChecksOn(repo, day("2026-01-01"))

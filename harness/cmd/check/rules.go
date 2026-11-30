@@ -373,14 +373,20 @@ func checkSizes(repo *design.Repo, res *Result) {
 // checkReplaced names every document the design, or a spine, replaces that
 // is still there. Two copies of a rule are two standards.
 func checkReplaced(repo *design.Repo, res *Result) {
-	seen := map[string]bool{}
+	seen := map[string]string{}
 	name := func(doc string, paths []string) {
 		for _, p := range paths {
 			p = strings.Trim(filepath.ToSlash(p), "/")
-			if p == "" || seen[p] {
+			if p == "" || seen[p] == doc {
 				continue
 			}
-			seen[p] = true
+			if first, ok := seen[p]; ok {
+				// One document takes over an old one's rules. Claimed by two,
+				// nobody can say which holds them when the old one is deleted.
+				res.warn("%s is under replaces: in both %s and %s. One document replaces it: leave it with the spine of the area it is in, and take it off the other", p, first, doc)
+				continue
+			}
+			seen[p] = doc
 			if _, err := os.Lstat(filepath.Join(repo.Root, filepath.FromSlash(p))); err == nil {
 				res.warn("%s is still there, and %s replaces it (replaces:). Retire it, or cut it down to what the design does not hold, and take it off the list", p, doc)
 				res.Replaced = append(res.Replaced, p)

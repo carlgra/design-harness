@@ -16,6 +16,8 @@ tests:
   - TestAnUpdateReplacesAnEarlierHarnessAndSaysWhatAnUpdateLeavesToDo
   - TestTheMethodsRulesGoWhereTheRepositorysInstructionsLive
   - TestTheRulesFileIsTheOneThatHoldsTheInstructions
+  - TestAdoptionTellsEveryAgentAndKnowsAnOlderRoot
+  - TestThisRepositorysRulesAreTheTemplates
   - TestTheWorkflowRunsWhereTheRepositorysWorkflowsRun
   - TestTheRunnerIsReadFromTheWorkflowsThatAreThere
   - TestASpinesSkeletonIsWrittenOnlyForAnAreaTheDesignDefines
@@ -180,7 +182,7 @@ no `rules:` of its own.
 - **INV-009** — Adopting with bootstrap overwrites nothing that exists, adding to the
   end of a rules file that is already there and leaving every line of it as it was,
   and commits nothing; the rules go in the file that holds the repository's standing
-  instructions, and a `CLAUDE.md` that only points at `AGENTS.md` is not written to; and a project it has run on passes the checker with its own copy of the
+  instructions, and a `CLAUDE.md` that only points at `AGENTS.md` is not written to; where there is an `AGENTS.md` and no `CLAUDE.md` the rules go into `AGENTS.md`, and a `CLAUDE.md` is written that only imports it, so that no agent is left untold; a repository under a root whose harness is an earlier form is not adopted until the root is updated, and is given no harness of its own; and a project it has run on passes the checker with its own copy of the
   harness alone, or, adopted under a root, with the root's and no copy (roots/INV-016); the
   one exception is a repository merged contracts already name as a server, which is
   refused until it names its tests (roots/INV-018). With `--update`, and only then, it replaces what is the harness's:
@@ -190,7 +192,9 @@ no `rules:` of its own.
   `test: TestAnUpdateReplacesTheHarnessAndTheRulesAndNothingOfTheProjects`, `test:
   TestAnUpdateReplacesAnEarlierHarnessAndSaysWhatAnUpdateLeavesToDo`, `test:
   TestTheMethodsRulesGoWhereTheRepositorysInstructionsLive`, `test:
-  TestTheRulesFileIsTheOneThatHoldsTheInstructions`)*
+  TestTheRulesFileIsTheOneThatHoldsTheInstructions`, `test:
+  TestAdoptionTellsEveryAgentAndKnowsAnOlderRoot`; this repository's own rules file is
+  held to the template by `test: TestThisRepositorysRulesAreTheTemplates`)*
 - **INV-022** — A spine is drafted only for an area the design defines, and a draft
   replaces only a skeleton unless forced; a reply that is not a spine is kept and not
   written. *(`test: TestASpinesSkeletonIsWrittenOnlyForAnAreaTheDesignDefines`, `test:

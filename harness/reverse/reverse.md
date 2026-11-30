@@ -171,6 +171,10 @@ A repository small enough for one document has no `spines:` and no such section.
   more, a glob per part, but every file that exists must still fall under one: a trailing
   `/**` is everything under a directory, otherwise `*` does not cross a `/`. Never drop a
   glob to hide files you did not understand; describe them in `Files` as not understood.
+  Six files at the repository's root need no glob and are not gaps, so do not report
+  them as unaccounted for: `README.md`, `CLAUDE.md`, `AGENTS.md`, `LICENSE` (with or
+  without `.md` or `.txt`), `.gitignore` and `.gitattributes`. Nor does anything under
+  `design/`.
 - `tests:` names the tests that walk a path a fault would travel, the ones you cite under
   `What must always hold` and `Files`. Use only names from the survey's list, spelled
   exactly. A few that matter beat a long list.

@@ -624,3 +624,78 @@ func TestAnUpdateReplacesAnEarlierHarnessAndSaysWhatAnUpdateLeavesToDo(t *testin
 		t.Error("a directory that is not a harness was written to")
 	}
 }
+
+// Adoption leaves no agent untold and no repository with a harness it should
+// not have. Where a repository keeps its instructions in AGENTS.md and has no
+// CLAUDE.md, the method's rules go into AGENTS.md and a CLAUDE.md is written
+// that only imports it. Where the directory above is a root whose harness is
+// an earlier form, bootstrap stops and says to update the root, and gives the
+// project no harness of its own.
+func TestAdoptionTellsEveryAgentAndKnowsAnOlderRoot(t *testing.T) {
+	script := theScript(t)
+	const standing = "# Standing instructions\n\nAlways run make test.\n"
+	root := aProject(t, map[string]string{"AGENTS.md": standing, "src/a.go": "package a\n"})
+	out := run(t, "sh", script, "--no-ci", "--no-hooks", root)
+	agents := readIn(t, root, "AGENTS.md")
+	if !strings.HasPrefix(agents, standing) || !strings.Contains(agents, MethodBegin) {
+		t.Fatalf("the method's rules are not at the end of AGENTS.md, or its own lines changed:\n%s", agents)
+	}
+	if got := readIn(t, root, "CLAUDE.md"); got != "@AGENTS.md\n" {
+		t.Fatalf("CLAUDE.md is not an import of AGENTS.md and nothing else:\n%s\n%s", got, out)
+	}
+	// A second run finds the rules where they are and writes nothing.
+	run(t, "sh", script, "--no-ci", "--no-hooks", root)
+	if readIn(t, root, "AGENTS.md") != agents || readIn(t, root, "CLAUDE.md") != "@AGENTS.md\n" {
+		t.Fatal("a second run changed the rules file or its pointer")
+	}
+
+	// The root's harness as it once was, and a repository under it.
+	if err := os.Remove(filepath.Join(root, "harness", "FRAMEWORK.md")); err != nil {
+		t.Fatal(err)
+	}
+	nested := filepath.Join(root, "billing")
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(nested, "main.go"), []byte("package main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, nested, "init", "-q", "-b", "main")
+	cmd := exec.Command("sh", script, "--no-ci", "--no-hooks", nested)
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "GIT_") {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	refused, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(refused), "is a root above this project, and its harness is an earlier form") {
+		t.Fatalf("a repository under a root with an earlier harness was not stopped: %v\n%s", err, refused)
+	}
+	if _, err := os.Stat(filepath.Join(nested, "harness")); err == nil {
+		t.Fatal("the nested repository was given a harness of its own")
+	}
+}
+
+// This repository's own rules file carries the method's rules as the
+// template gives them. bootstrap --update keeps a project's copy current and
+// cannot be run here, so this is what stops the copy falling behind.
+func TestThisRepositorysRulesAreTheTemplates(t *testing.T) {
+	script := theScript(t)
+	block := func(path string) string {
+		t.Helper()
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(b)
+		i, j := strings.Index(s, MethodBegin), strings.Index(s, "<!-- design-harness:end -->")
+		if i < 0 || j < i {
+			t.Fatalf("%s has no method's rules between their marks", path)
+		}
+		return s[i:j]
+	}
+	here := filepath.Dir(script)
+	if block(filepath.Join(here, "CLAUDE.md")) != block(filepath.Join(here, "harness", "templates", "CLAUDE.md")) {
+		t.Fatal("CLAUDE.md at this repository's root is not the template's rules: copy the lines between the design-harness marks from harness/templates/CLAUDE.md")
+	}
+}

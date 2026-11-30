@@ -29,7 +29,8 @@ const (
 // to it or holds nothing but an import of it: rules added to a file that only
 // points elsewhere are read by one agent and missed by every other. A file
 // that already holds the method's rules is the one, so that an update finds
-// them where they are. Anything else is CLAUDE.md.
+// them where they are. It is AGENTS.md too where there is one and no CLAUDE.md
+// at all. Anything else is CLAUDE.md.
 func RulesFile(root string) (name, why string) {
 	claude := filepath.Join(root, ClaudeFile)
 	if fi, err := os.Lstat(claude); err == nil && fi.Mode()&os.ModeSymlink != 0 {
@@ -45,7 +46,7 @@ func RulesFile(root string) (name, why string) {
 		}
 		return ClaudeFile, ""
 	}
-	own, _ := os.ReadFile(claude)
+	own, ownErr := os.ReadFile(claude)
 	if strings.Contains(string(own), MethodBegin) {
 		return ClaudeFile, ""
 	}
@@ -54,6 +55,14 @@ func RulesFile(root string) (name, why string) {
 	}
 	if onlyImports(string(own), AgentsFile) {
 		return AgentsFile, ClaudeFile + " only imports it"
+	}
+	// AGENTS.md and no CLAUDE.md at all: the repository's instructions are in
+	// AGENTS.md, and rules written to a new CLAUDE.md would be read by one
+	// agent and missed by every other.
+	if os.IsNotExist(ownErr) {
+		if _, err := os.Stat(filepath.Join(root, AgentsFile)); err == nil {
+			return AgentsFile, "it holds the repository's instructions, and there is no " + ClaudeFile
+		}
 	}
 	return ClaudeFile, ""
 }
