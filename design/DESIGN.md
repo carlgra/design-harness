@@ -101,6 +101,8 @@ tests:
   - TestCodeRefusedAndThenPassedUnchangedSaysSo
   - TestTheReviewIsNotGoneAround
   - TestTheCheckerCountsWhatTheNotesOverrule
+  - TestTheKeptCasesWereTriedOnThisPromptAndModel
+  - TestACaseIsBuiltAsAChangeAndJudgedAgainstWhatItMustDo
   - TestAReplacedDocumentStillThereIsNamed
   - TestTheReportCarriesEachRuleAndWhatItFound
   - TestAKnownBreachIsFollowedWhenItsFileMoves
@@ -344,6 +346,16 @@ The parts, all under `harness/`:
   was refused before says so in the pull request. What whoever merges must see is put
   first in the review: a stand-in, findings overruled, rules weakened, an earlier
   refusal. The checker counts the findings overruled across all notes.
+  How often the review is wrong is measured on kept cases. `harness/review/cases/`
+  holds a small repository, `base/`, with a design and a spine, and one directory to a
+  case: the files its change writes, and `expect`, `REFUSE <rule>` or `PASS`. The cases
+  come in pairs, a change planted to break a rule and a clean one beside it in the
+  same file. `review -cases` builds each as a real change in a repository of its own,
+  asks the review of it `-runs` times (three by default), and writes to
+  `harness/review/cases.md` how many planted changes were refused for the right rule,
+  how many clean ones passed, how many cases were answered the same way every time,
+  and a fingerprint of the prompt, the settings and the cases. A test fails while
+  that fingerprint is not the one the files now give.
   The checker says on every run how the invariants are held: by a check, by a test
   they name, or by the review; with `review: off`, one held by none of them is refused.
 - `cmd/coldread` puts two questions, comprehension and readiness, each to its own
@@ -776,6 +788,10 @@ critical rules that keep the overall design good.
   is weakened only on the record: a change that removes, narrows or excepts a rule is
   refused unless its note names the rule.
   *(`test: TestARuleWeakenedRefusesUnlessTheChangesNoteNamesIt`)*
+- **INV-037** — The review's prompt and model are not changed without the review being
+  tried again: the results kept of its cases are of the prompt, the settings and the
+  cases as they stand. *(`test: TestTheKeptCasesWereTriedOnThisPromptAndModel`,
+  `test: TestACaseIsBuiltAsAChangeAndJudgedAgainstWhatItMustDo`)*
 - **INV-035** — No session the harness starts is given a tool that writes or runs a
   command: a session reads and answers, and only a command writes. The flags a session
   is started with are written in `internal/session` and nowhere else, so that there is
@@ -956,7 +972,7 @@ that due. None is accepted as final.
 | Gap | Today | Destination | Trigger |
 |---|---|---|---|
 | A design holds only what must be governed (ADR-0014) | The prompts and the documents say so; the checker says what each document weighs; the comprehension cold read lists what the document holds that needs no governing, as advice. Whether each rule earns its place is still decided by a person | A cold read whose list is known to be right, tried on designs with planted rules of one function, and then counted in its verdict | The first design merged with rules of one function that the list did not name |
-| ADR-0017: how often the review is wrong | Tried on six planted changes and 20 real ones of one repository, by hand | A set of changes with planted breaches kept in this repository and run against each new prompt and model, and `backtest` replaying the review over a sample of the history, with the rates printed | Before any change to `harness/review/review.md` or its model |
+| ADR-0017: how often the review is wrong | Measured on 14 kept cases of a small repository, each asked three times, and by hand on 26 changes of one large one. Not measured: a change of hundreds of files, a breach spread thinly over many, a change that touches many spines | Harder cases added as each kind of miss is found, and `backtest` replaying the review over a sample of a repository's history, with the rates printed | The first breach merged that the review passed |
 | INV-033: the record is text | The record of a review is a line in the pull request, which anyone who can write there can type; it stops a pull request opened without `safe-push`, not a forgery. In this repository CI has no key, so the record is all it reads | CI runs the review itself wherever it is given a key, and a repository that needs proof against forgery gives it one | The first record found that no review made |
 | INV-033: asking again | Each answer is kept in git's own directory on the machine that asked; a fresh clone, or a deleted file, has none | The answers kept where the pull request is, by the tree read | The first change passed on a second machine after a refusal |
 | ADR-0017: who overrules | The author of the change writes the overrule, and the author is often an agent. It is put first in the pull request and counted by the checker; nothing limits it | Whatever the count shows is needed: a second reader of each overrule, or a limit | The first overrule merged that should not have been |
@@ -1582,6 +1598,11 @@ changes in the same files passed; each took 6 to 12 seconds. Of 20 real merged c
 documentation files a rule of that repository requires to change together, which the
 change did not touch.
 
+Since 2026-11-30 the error rate is kept, not remembered: `harness/review/cases.md` holds
+how the review did on the cases under `harness/review/cases/`, and a test fails when the
+prompt, the model or the cases change without the review being tried on them again
+(INV-037).
+
 #### Alternatives rejected
 
 - **Keep model verdicts as advice.** That was the decision until now, and it left every
@@ -1600,6 +1621,7 @@ change did not touch.
 |---|---|
 | `harness/cmd/review/` | Reads one change against the design and the spines of the areas it touches, and refuses a change that breaks a rule (ADR-0017). |
 | `harness/review/` | `review.md`, what the reviewing session is told; `review.yaml`, the model and the verdict prefix. |
+| `harness/review/cases/`, `harness/review/cases.md` | The kept cases the review is tried on, and how it last did (INV-037). |
 | `harness/cmd/check/held.go` | How each invariant is held, and the refusal of one held by nothing (INV-031). |
 | `bootstrap` | Adopts the method in a project: copies `harness/`, then adds what is missing, where the project keeps such things, and overwrites nothing (INV-009). `--update` replaces a project's harness and keeps its settings. |
 | `harness/FRAMEWORK.md` | The method, written for whoever works in a project that uses it. Its presence is how `bootstrap` knows a `harness/` is this one in its current form. |
@@ -1725,3 +1747,5 @@ Paths a fault would travel, and the test that walks each:
 - code refused and then passed unchanged says so — `TestCodeRefusedAndThenPassedUnchangedSaysSo`
 - a change to the design alone is reviewed, and a stand-in for the session is said — `TestTheReviewIsNotGoneAround`
 - the findings the notes overrule are counted — `TestTheCheckerCountsWhatTheNotesOverrule`
+- the kept results of the review's cases are of the prompt, model and cases as they stand — `TestTheKeptCasesWereTriedOnThisPromptAndModel`
+- a case is built as a real change and is right only where it does what it must — `TestACaseIsBuiltAsAChangeAndJudgedAgainstWhatItMustDo`

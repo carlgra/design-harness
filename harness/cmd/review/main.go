@@ -117,6 +117,8 @@ func main() {
 	baseFlag := flag.String("base", "", "review HEAD against this commit (default: where the branch left the default branch)")
 	commitFlag := flag.String("commit", "", "review this one past commit against its first parent, read in a checkout of its own")
 	outFlag := flag.String("out", "", "also write the review as Markdown to this file")
+	casesFlag := flag.Bool("cases", false, "try the review on the kept cases under the harness's review/cases, each a change with a planted breach or a clean one beside it, and write how it did to review/cases.md")
+	runsFlag := flag.Int("runs", 3, "with -cases: how many times each case is asked, to see whether the answer holds")
 	recordedFlag := flag.String("recorded", "", "run no session: read a pull request's text on standard input and refuse unless it records a review of this commit")
 	claudeBin := "claude"
 	if b := os.Getenv("HARNESS_CLAUDE"); b != "" {
@@ -163,6 +165,9 @@ func main() {
 		fatal(err)
 	}
 
+	if *casesFlag {
+		os.Exit(tryCases(harness, string(prompt), set, *claudeFlag, *runsFlag))
+	}
 	if *recordedFlag != "" {
 		if mode != "required" {
 			fmt.Printf("review: the design says review: %s. No record of a review is asked for.\n", mode)
@@ -236,15 +241,7 @@ func main() {
 		fmt.Printf("review: the session is run by %s, not the claude tool. The review's record says so, and the check on the server does not take it for a review.\n", rv.Bin)
 	}
 
-	reply, err := session.Claude(*claudeFlag, dir, "Read", "Grep", "Glob")(set.Model, text)
-	rv.Reply = reply
-	if err != nil {
-		rv.Err = err
-	} else if _, found := verdictOf(reply, set.Verdict); !found {
-		rv.Err = fmt.Errorf("the reply ends with no %q line: the change was not reviewed", set.Verdict)
-	} else {
-		rv.Findings = judge(parse(reply), defined(repo, spines), ch)
-	}
+	ask(&rv, session.Claude(*claudeFlag, dir, "Read", "Grep", "Glob"), set, text, defined(repo, spines))
 	// A past commit is read to learn how the review does, not to pass a
 	// change, so its answer is not kept.
 	if rv.Err == nil && *commitFlag == "" {
@@ -275,6 +272,20 @@ func main() {
 		os.Exit(2)
 	case rv.Refused() && mode == "required":
 		os.Exit(1)
+	}
+}
+
+// ask puts the change to a session and reads what it found. The session
+// reports; what counts is decided here.
+func ask(rv *Review, run session.Runner, set session.Settings, text string, ids map[string]bool) {
+	reply, err := run(set.Model, text)
+	rv.Reply = reply
+	if err != nil {
+		rv.Err = err
+	} else if _, found := verdictOf(reply, set.Verdict); !found {
+		rv.Err = fmt.Errorf("the reply ends with no %q line: the change was not reviewed", set.Verdict)
+	} else {
+		rv.Findings = judge(parse(reply), ids, rv.Change)
 	}
 }
 
