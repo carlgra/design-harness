@@ -314,8 +314,10 @@ var (
 	// A decision is defined by a heading that opens with its id.
 	adrDef = regexp.MustCompile(`^#{1,6}\s+(ADR-\d+)\b`)
 	// An invariant is defined by a list item or a heading that opens with
-	// its id, bold or not.
-	invDef = regexp.MustCompile(`^\s*(?:[-*]|#{1,6})\s+\*{0,2}(INV-\d+)\b`)
+	// its id, bold or not, and then a dash or a colon before the rule. A
+	// list item that merely begins with an id, "- INV-007 holds here too",
+	// cites it.
+	invDef = regexp.MustCompile(`^\s*(?:[-*]|#{1,6})\s+\*{0,2}(INV-\d+)\*{0,2}\s*(?:—|–|-|:)`)
 	idCite = regexp.MustCompile(`\b(ADR|INV)-\d+\b`)
 )
 

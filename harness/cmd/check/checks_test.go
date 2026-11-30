@@ -87,7 +87,8 @@ func TestAnIdIsDefinedOnceAndEveryCitationLands(t *testing.T) {
 		{"another repository's", "### ADR-0001 — one\n\nThis follows platform/ADR-0029.\n", nil},
 		{"a kind not defined here", "### ADR-0001 — one\n\nINV-009 is kept elsewhere for now.\n", nil},
 		{"in a fence", "### ADR-0001 — one\n\n```\n### ADR-0001 — an example\nADR-0099\n```\n", nil},
-		{"a heading for an invariant", "#### INV-003 — a thing\n\n- INV-003 again, in a list, is a second definition.\n", []string{"defines INV-003 2 times"}},
+		{"a heading for an invariant", "#### INV-003 — a thing\n\n- INV-003: again, in a list, is a second definition.\n", []string{"defines INV-003 2 times"}},
+		{"a list item that opens with an id cites it", "- **INV-003** — a thing\n\n### ADR-0001 — one\n\n- INV-003 holds for either side.\n", nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

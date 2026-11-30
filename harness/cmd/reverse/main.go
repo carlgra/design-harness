@@ -226,12 +226,11 @@ func main() {
 			fmt.Printf("reverse: wrote %s, a skeleton: draft it with  go -C %s run ./cmd/reverse draft -spine %s\n", design.SpinePath(name), s.HarnessPath(), name)
 		}
 		if rules != "" {
-			claude := filepath.Join(root, "CLAUDE.md")
-			old, _ := os.ReadFile(claude)
-			if err := write(claude, project(string(old), rules)); err != nil {
+			file, err := writeProject(root, rules)
+			if err != nil {
 				fatal(err)
 			}
-			fmt.Println("reverse: wrote the project's section of CLAUDE.md")
+			fmt.Printf("reverse: wrote the project's section of %s\n", file)
 		}
 		fmt.Printf("reverse: %d place(s) are marked (inferred) and %d TODO(design): a person answers each.\n",
 			strings.Count(doc, "(inferred)"), design.Marks(doc))

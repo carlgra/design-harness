@@ -204,7 +204,9 @@ func recordKnown(repo *design.Repo, names []string, w io.Writer) error {
 		if len(moved) > 0 {
 			fmt.Fprintf(w, "harness: %s: %d breach(es) followed to the file they moved to\n", name, len(moved))
 		}
-		fmt.Fprintf(w, "harness: %s: %d mended breach(es) taken off %s, %d left\n", name, len(mended), first.KnownPath(), len(known)-len(mended))
+		if len(mended) > 0 || len(moved) == 0 {
+			fmt.Fprintf(w, "harness: %s: %d mended breach(es) taken off %s, %d left\n", name, len(mended), first.KnownPath(), len(known)-len(mended))
+		}
 		if len(fresh) > 0 {
 			fmt.Fprintf(w, "harness: %s: %d new breach(es) are not added: mend them. To adopt the rule afresh, delete the list and run this again\n", name, len(fresh))
 		}
