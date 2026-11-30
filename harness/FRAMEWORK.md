@@ -219,6 +219,32 @@ area only. A command should print `path:line: what is wrong`; the line number is
 part of what a breach is known by, so a breach stays the same breach as the file
 changes around it.
 
+A pattern reads one line at a time. A rule about which part may depend on which is
+often not one line: imports go through aliases or index files, or the dependency is two
+steps away. A pattern written for such a rule passes and holds nothing. Give it a
+`run:` check with the tool your language already has:
+
+```yaml
+rules:
+  - id: INV-004   # the cart depends on nothing in billing but its API
+    run: "npx depcruise src --config .dependency-cruiser.cjs --output-type err"
+  - id: INV-007   # nothing in domain/ depends on a database driver
+    run: "go list -deps ./domain/... | grep -E '^(database/sql|github.com/lib/pq)' || true"
+  - id: INV-009   # layers import downwards only
+    run: "lint-imports --no-cache | grep -E '^[^ ].* -> ' || true"
+```
+
+Each line the command prints is a breach, so end a `grep` with `|| true`: a command
+that fails and prints nothing could not be run, and is refused.
+
+**A list of known breaches only shrinks.** Never add a line to a file under
+`design/rules/`: the checker refuses a change that lengthens a list, because that is a
+new breach let through with the rule still reported as in force. Mend the code. The one
+time a list grows is when the rule's own check is changed to find more: then delete the
+list and record it afresh with `check -known`, in the same change. The checker compares
+each list with the default branch, so CI must check out the history and not a depth of
+1; where it cannot compare, it refuses.
+
 **Try it first.** Before anyone is held to a rule, ask what it would have refused:
 
 ```

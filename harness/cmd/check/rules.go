@@ -6,8 +6,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
+
+	"gopkg.in/yaml.v3"
 
 	"harness/internal/design"
 	"harness/internal/rules"
@@ -35,6 +38,8 @@ type RuleLine struct {
 	Adopted bool
 	Was     int
 	Grown   int
+	// Refused is whether the list grew with the rule's check unchanged.
+	Refused bool
 	Err     error
 }
 
@@ -133,8 +138,23 @@ func checkRules(repo *design.Repo, today time.Time, res *Result) {
 				res.fail("%s: %d breach(es) on %s are mended. Take them off, so that they cannot come back: go -C harness run ./cmd/check -known", name, n, first.KnownPath())
 			}
 		}
-		if line.Grown > 0 {
-			res.warn("%s: %d breach(es) were added to %s in this change. A list only shrinks: whoever merges this approves each one", name, line.Grown, first.KnownPath())
+		// A LIST ONLY SHRINKS. An entry added to one in this change lets a
+		// new breach through with the rule still reported as in force, so it
+		// is refused. One thing makes a list grow rightly: the rule's check
+		// itself changed in this change, so that it finds what it did not,
+		// and the list was recorded afresh. Then it is said, for whoever
+		// merges. Where there is a list and a remote, and the commit the
+		// change branched from cannot be read, a lengthened list could not be
+		// seen at all, and that is refused too: a check that cannot look
+		// does not pass.
+		switch {
+		case line.Grown > 0 && sameCheck(repo.Root, base, g):
+			line.Refused = true
+			res.fail("%s: %d breach(es) were added to %s in this change, and the rule's check did not change. A list only shrinks: mend the code and take the line(s) out. A new breach is never allowed by listing it", name, line.Grown, first.KnownPath())
+		case line.Grown > 0:
+			res.warn("%s: %d breach(es) were added to %s in this change, with the rule's check changed in it. Whoever merges this approves each one", name, line.Grown, first.KnownPath())
+		case !line.Based && len(known) > 0 && hasRemote(repo.Root):
+			res.fail("%s: %s cannot be compared with the default branch: the commit this change branched from is not in this clone, so a line added to the list would not be seen. Fetch the history (in CI, a checkout of every branch, not a depth of 1), or name the branch with HARNESS_BASE", name, first.KnownPath())
 		}
 		res.Rules = append(res.Rules, line)
 	}
@@ -235,6 +255,54 @@ func baseOf(root string) string {
 		}
 	}
 	return ""
+}
+
+// signature is what the checks of one rule read and look for: all that
+// decides what they find.
+func signature(g []*rules.Rule) string {
+	var parts []string
+	for _, r := range g {
+		parts = append(parts, fmt.Sprintf("%q %q %q %q %q %q", r.Files, r.Except, r.Forbid, r.Require, r.Absent, r.Run))
+	}
+	sort.Strings(parts)
+	return strings.Join(parts, "\n")
+}
+
+// sameCheck reports whether a rule's checks are, at the commit the change
+// branched from, what they are now. Where that cannot be read they are taken
+// to be the same: growth is excused only by a change that can be shown.
+func sameCheck(root, commit string, g []*rules.Rule) bool {
+	if commit == "" || len(g) == 0 {
+		return true
+	}
+	out, err := exec.Command("git", "-C", root, "show", commit+":"+g[0].Doc).Output()
+	if err != nil {
+		return true
+	}
+	fm, err := design.ParseFrontmatter(string(out))
+	if err != nil {
+		return true
+	}
+	var was struct {
+		Rules []design.Rule `yaml:"rules"`
+	}
+	if err := yaml.Unmarshal([]byte(fm.YAML), &was); err != nil {
+		return true
+	}
+	var old []*rules.Rule
+	for i := range was.Rules {
+		if was.Rules[i].ID == g[0].ID {
+			old = append(old, &rules.Rule{Rule: was.Rules[i]})
+		}
+	}
+	return signature(old) == signature(g)
+}
+
+// hasRemote reports whether the repository has anywhere it is pushed to. One
+// that has not has no default branch to be compared with.
+func hasRemote(root string) bool {
+	out, err := exec.Command("git", "-C", root, "remote").Output()
+	return err == nil && strings.TrimSpace(string(out)) != ""
 }
 
 // knownAt is a list as it was at a commit, and whether there was one. No
