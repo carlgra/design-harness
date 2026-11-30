@@ -368,6 +368,12 @@ To see what the review would have said of a change already merged:
 `go -C harness run ./cmd/review -commit <rev>`. It needs the `claude` command-line
 tool, logged in; the model is in `harness/review/review.yaml`.
 
+How often the review is wrong is kept in `harness/review/cases.md`: the review tried on
+the cases under `harness/review/cases/`, each a change planted to break a rule or a
+clean one beside it. Change the prompt or the model and the harness's tests fail until
+you run `go -C harness run ./cmd/review -cases` and commit what it writes. When the
+review misses a breach or cries one in your repository, add the change as a case.
+
 The change ends with `design/DESIGN.md` saying what is now true.
 
 ## The cold read
