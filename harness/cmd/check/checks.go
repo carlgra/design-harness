@@ -31,6 +31,9 @@ type Result struct {
 	InSpines int // of Claimed, those an area holds
 	Orphans  []string
 	Notes    int
+	// Overrules is how many findings of the review the notes let stand, and
+	// Overruling how many notes do: how often the review is overruled.
+	Overrules, Overruling int
 	// Warnings are what the run says and does not refuse: a rule's breach
 	// before its day, a document over its size, a replaced document still
 	// there.
@@ -120,6 +123,12 @@ func runChecksOn(repo *design.Repo, today time.Time) *Result {
 		res.fail("%s: %v", ChangesDir, err)
 	} else {
 		checkNotes(notes, repo.Design.Notes, res)
+		for _, n := range notes {
+			if o := len(design.Overrules(n.Body)); o > 0 {
+				res.Overrules += o
+				res.Overruling++
+			}
+		}
 	}
 	return res
 }

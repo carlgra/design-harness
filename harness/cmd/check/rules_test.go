@@ -313,3 +313,17 @@ func TestAnInvariantIsHeldByACheckATestOrTheReviewAndNeverByNothing(t *testing.T
 		t.Fatalf("advice: %v %v", res.Failures, res.Warnings)
 	}
 }
+
+// How often the review is overruled is counted from the notes that do it,
+// so that a review overruled as a habit is seen.
+func TestTheCheckerCountsWhatTheNotesOverrule(t *testing.T) {
+	note := "# X\n\n## Problem\n\nP.\n\n## Plan\n\nP.\n\n## Alternatives rejected\n\nNone.\n\n## Files\n\n- src/a.ts\n\n## Overruled\n\n- INV-004 src/a.ts: a read, not a write.\n- INV-002 src/a.ts: the word is in a comment.\n- INV-003 src/a.ts:\n"
+	files := map[string]string{"src/a.ts": "x\n", "design/changes/2026-02-01-x.md": note}
+	res := runChecksOn(spined(t, "---\nfiles: [src/**]\n---\n\n# shop\n\n- **INV-004** — Only billing writes the ledger.\n", nil, files), day("2026-03-01"))
+	if res.failed() {
+		t.Fatalf("refused:\n%s", failures(res))
+	}
+	if res.Overrules != 2 || res.Overruling != 1 {
+		t.Fatalf("want 2 overrules in 1 note, got %d in %d", res.Overrules, res.Overruling)
+	}
+}

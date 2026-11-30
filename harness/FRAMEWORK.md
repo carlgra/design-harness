@@ -343,6 +343,19 @@ The review also says, without refusing, what the change decides that the design 
 not state (`the design does not say this`), which is the cue to add it, and what it
 could not tell (`unsure`).
 
+A change to the design is reviewed too, with or without code. A rule the change
+removes, narrows or gives an exception to is refused unless the change's note names the
+rule: write in the note which rule is weakened and why, and it is pushed, with the
+weakening put first in the pull request for whoever merges.
+
+The review is recorded in the pull request, and the harness check in CI refuses a pull
+request whose head has no record of a review that passed. So a branch pushed some other
+way, with a pull request opened by hand, is not merged unreviewed: push it with
+`harness/safe-push`. Give the repository the secret `ANTHROPIC_API_KEY` and CI makes the
+review itself. The pull request also says, first, when findings were overruled, when the
+session was run by something other than the `claude` tool, and when the same code was
+refused before it passed.
+
 Prefer a check to the review wherever a rule can be given one (`rules:`): a check is
 free, exact, and can be tried against the history with `backtest`. The checker says on
 every run how the invariants are held, `28 invariant(s): 5 held by a check, 22 by a test

@@ -525,3 +525,46 @@ func TestAChangeTheReviewRefusesIsNotPushed(t *testing.T) {
 	p.reviewSays("I could not finish.\n")
 	p.refused("could not be reviewed")
 }
+
+// The review is not gone around by leaving the code alone, by asking again,
+// or by putting something in the claude tool's place without it being said.
+// A change to the design alone is reviewed, and one that weakens a rule
+// without its note naming the rule is not pushed. Code refused and then
+// passed with no line changed says so. A session that is not the claude tool
+// is said not to be.
+func TestTheReviewIsNotGoneAround(t *testing.T) {
+	p := newProject(t, "")
+	p.git("checkout", "-q", "-b", "feat/a-rule")
+	p.write("design/DESIGN.md", fmt.Sprintf(ruled, ""))
+	p.git("add", "-A")
+	p.git("commit", "-q", "-m", "design: a rule")
+	out, err := p.push()
+	if err != nil || p.reviews() != 1 {
+		t.Fatalf("a change to the design alone: %v, reviewed %d time(s), want once\n%s", err, p.reviews(), out)
+	}
+	if !strings.Contains(out, "not the claude tool") {
+		t.Fatalf("a session run by something else was not said to be:\n%s", out)
+	}
+
+	// The rule is loosened, and no note says so.
+	p.write("design/DESIGN.md", strings.Replace(fmt.Sprintf(ruled, ""), "never holds the word four", "seldom holds the word four", 1))
+	p.git("add", "-A")
+	p.git("commit", "-q", "-m", "design: loosen it")
+	p.reviewSays("WEAKENED INV-001 design/DESIGN.md:14 — never has become seldom.\n\nVERDICT: FAIL\n")
+	p.refused("INV-001 is weakened, and the change's note does not name it")
+
+	// Asked again with not a line changed, and this time the session passes it.
+	p.reviewSays("## What I read\n\nNothing is broken.\n\nVERDICT: PASS\n")
+	if out, err := p.push(); err != nil || !strings.Contains(out, "refused 1 time(s) before, and passes now with no line changed") {
+		t.Fatalf("code refused and then passed unchanged did not say so: %v\n%s", err, out)
+	}
+
+	// Weakened on the record: the note names the rule, and it is pushed.
+	p.write("design/changes/2026-01-02-seldom.md", "# Seldom\n\n## Problem\n\nINV-001 was too strict.\n\n## Plan\n\nLoosen it.\n\n## Alternatives rejected\n\nNone.\n\n## Files\n\n- design/DESIGN.md\n")
+	p.git("add", "-A")
+	p.git("commit", "-q", "-m", "docs: the note")
+	p.reviewSays("WEAKENED INV-001 design/DESIGN.md:14 — never has become seldom.\n\nVERDICT: FAIL\n")
+	if out, err := p.push(); err != nil || !strings.Contains(out, "INV-001 is weakened, as design/changes/2026-01-02-seldom.md says") {
+		t.Fatalf("a rule weakened on the record refused the push, or was not said: %v\n%s", err, out)
+	}
+}

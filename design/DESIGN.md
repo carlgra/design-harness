@@ -96,6 +96,11 @@ tests:
   - TestTheReviewerIsHandedTheDesignAndOnlyTheSpinesTheChangeTouches
   - TestAnInvariantIsHeldByACheckATestOrTheReviewAndNeverByNothing
   - TestAFindingRefusesOnlyWhereItsRuleAndItsFileAreTheChanges
+  - TestARuleWeakenedRefusesUnlessTheChangesNoteNamesIt
+  - TestAPullRequestIsReviewedOnlyWhereItRecordsAReviewOfItsHead
+  - TestCodeRefusedAndThenPassedUnchangedSaysSo
+  - TestTheReviewIsNotGoneAround
+  - TestTheCheckerCountsWhatTheNotesOverrule
   - TestAReplacedDocumentStillThereIsNamed
   - TestTheReportCarriesEachRuleAndWhatItFound
   - TestAKnownBreachIsFollowedWhenItsFileMoves
@@ -308,6 +313,22 @@ The parts, all under `harness/`:
   `required` (the default), `advice` or `off`. `-commit <rev>` reviews one past change
   in a checkout of its own, which is how the review is tried against history. The
   review goes into the pull request's body, or as a comment on one already open.
+  A change to the design or a spine is reviewed like any other, with or without code:
+  the design's own diff is handed over first, and the session reports each rule the
+  change removes, narrows or excepts as `WEAKENED <id> <design file>:<line>`. That
+  refuses the change unless a note of the change names the rule. The review ends with
+  its record, a line in a comment of the Markdown: the commit reviewed, the verdict,
+  the model, and whether the session was run by `claude` or by something put in its
+  place (`-claude`, `HARNESS_CLAUDE`). `review -recorded <commit>` runs no session: it
+  reads a pull request's text and refuses unless it records a review of that commit
+  that passed, by `claude`, on the configured model. The default branch merged into
+  the pull request since the review does not undo it; a commit of the change's own
+  does. The CI workflow runs the review itself where the repository has the secret
+  `ANTHROPIC_API_KEY`, and `review -recorded` where it has not. Each answer is also
+  kept in git's own directory by the tree that was read, and a pass of a tree that
+  was refused before says so in the pull request. What whoever merges must see is put
+  first in the review: a stand-in, findings overruled, rules weakened, an earlier
+  refusal. The checker counts the findings overruled across all notes.
   The checker says on every run how the invariants are held: by a check, by a test
   they name, or by the review; with `review: off`, one held by none of them is refused.
 - `cmd/coldread` puts two questions, comprehension and readiness, each to its own
@@ -730,6 +751,16 @@ critical rules that keep the overall design good.
   touches; a finding is overruled only in the change's note, with a reason; a reply
   with no verdict is not a pass.
   *(`test: TestAFindingRefusesOnlyWhereItsRuleAndItsFileAreTheChanges`)*
+- **INV-033** — A pull request passes the harness check only where its change was
+  reviewed: by the review run in CI, or by a record in the pull request of a review of
+  its head that passed, made by `claude` on the configured model. A session run by
+  anything else, and code that was refused before it passed unchanged, are said at the
+  top of the review. *(`test: TestAPullRequestIsReviewedOnlyWhereItRecordsAReviewOfItsHead`,
+  `test: TestCodeRefusedAndThenPassedUnchangedSaysSo`, `test: TestTheReviewIsNotGoneAround`)*
+- **INV-034** — A change to the design is reviewed as a change to code is, and a rule
+  is weakened only on the record: a change that removes, narrows or excepts a rule is
+  refused unless its note names the rule.
+  *(`test: TestARuleWeakenedRefusesUnlessTheChangesNoteNamesIt`)*
 - **INV-001** — Design before code: no source file exists that the design does not
   account for. *(the checker; `test: TestEveryFileIsAccountedForOrRefused`)*
 - **INV-002** — A test the design names exists, as a whole word, in a test file the
@@ -903,8 +934,9 @@ that due. None is accepted as final.
 |---|---|---|---|
 | A design holds only what must be governed (ADR-0014) | The prompts and the documents say so; the checker says what each document weighs; the comprehension cold read lists what the document holds that needs no governing, as advice. Whether each rule earns its place is still decided by a person | A cold read whose list is known to be right, tried on designs with planted rules of one function, and then counted in its verdict | The first design merged with rules of one function that the list did not name |
 | ADR-0017: how often the review is wrong | Tried on six planted changes and 20 real ones of one repository, by hand | A set of changes with planted breaches kept in this repository and run against each new prompt and model, and `backtest` replaying the review over a sample of the history, with the rates printed | Before any change to `harness/review/review.md` or its model |
-| ADR-0017: a pull request opened without `safe-push` | It is not reviewed: CI runs the checker and not the review | The CI workflow runs `cmd/review` where the repository gives it a key, and fails as `safe-push` does | The first repository whose pull requests are opened another way |
-| ADR-0017: a change to the design alone | A change that touches no code is not reviewed, so a rule can be weakened with no reader but whoever merges | The review asked of a design change what code it now leaves in breach | The first rule found weakened to let code through |
+| INV-033: the record is text | The record of a review is a line in the pull request, which anyone who can write there can type; it stops a pull request opened without `safe-push`, not a forgery. In this repository CI has no key, so the record is all it reads | CI runs the review itself wherever it is given a key, and a repository that needs proof against forgery gives it one | The first record found that no review made |
+| INV-033: asking again | Each answer is kept in git's own directory on the machine that asked; a fresh clone, or a deleted file, has none | The answers kept where the pull request is, by the tree read | The first change passed on a second machine after a refusal |
+| ADR-0017: who overrules | The author of the change writes the overrule, and the author is often an agent. It is put first in the pull request and counted by the checker; nothing limits it | Whatever the count shows is needed: a second reader of each overrule, or a limit | The first overrule merged that should not have been |
 | ADR-0014, in this repository | This document is about 1,540 lines, long for the code it governs, and holds how each command works beside what must be governed | Its commands made areas, each with a spine | The next change that adds a section to *How it works* |
 | INV-025 | An entry added to a list by hand is said as a warning and shown in the report, where the change's merge base can be read; in a clone without it nothing is said | Refused where the base can be read, and CI given the history to read it | The first list found longer than it was |
 | INV-024 | A pattern is read a line at a time, so a rule about what spans lines, or about which module imports which, needs a command | A check that reads a language's imports | The first project whose layering rule cannot be a pattern |
@@ -1511,6 +1543,14 @@ A model is sometimes wrong, and the decision is built around that:
 - A repository may set `review: advice` while it learns how the review behaves on its
   code, or `review: off`, and then the checker refuses every invariant nothing holds.
 
+A review that can be gone around holds nothing, so each way around it found is closed
+or said (INV-033, INV-034). A pull request opened without `safe-push` fails the harness
+check, which runs the review or asks for its record. A change to the design alone is
+reviewed, and a rule weakened without the change's note naming it is refused: the
+design can always be changed, and never in passing. A session run by something other
+than `claude`, findings the author overruled, and code that passed only on being asked
+again are each put first in the review, for whoever merges.
+
 Tried on 2026-11-29 on a public repository of 5.66 million lines, with a design and one
 spine a model had drafted: four changes each planted to break a different rule (two of
 the design's, two of the spine's) were all refused with the right id and line; two clean
@@ -1526,7 +1566,8 @@ change did not touch.
 - **Only deterministic checks.** They cannot express most architectural rules, and a
   design cut down to what a pattern can check is not the design.
 - **Review in CI only.** The push is where the author is, with the change in front of
-  them; CI repeats what was already said. CI running the review as well is still to do.
+  them; CI repeats what was already said. CI is the second line: it runs the review where
+  it has a key and otherwise refuses a pull request with no record of one.
 - **Let the session's own verdict stand.** Then one invented rule id refuses a change.
 - **A flag to skip the review.** It would be used, and nothing would record why.
 
@@ -1656,3 +1697,8 @@ Paths a fault would travel, and the test that walks each:
 - the survey lists the directories that changed together, and none for a repository with no history — `TestTheSurveyListsTheDirectoriesThatChangeTogether`
 - what a draft took from each existing document is kept, one section to a drafted document — `TestWhatADraftTookFromEachDocumentIsKeptForWhoeverRetiresThem`
 - a rule a person states reaches the drafting session in their words — `TestARuleAPersonStatesIsHandedToTheDraftInTheirWords`
+- a rule weakened refuses the change unless its note names the rule — `TestARuleWeakenedRefusesUnlessTheChangesNoteNamesIt`
+- a pull request is reviewed only where it records a review of its head — `TestAPullRequestIsReviewedOnlyWhereItRecordsAReviewOfItsHead`
+- code refused and then passed unchanged says so — `TestCodeRefusedAndThenPassedUnchangedSaysSo`
+- a change to the design alone is reviewed, and a stand-in for the session is said — `TestTheReviewIsNotGoneAround`
+- the findings the notes overrule are counted — `TestTheCheckerCountsWhatTheNotesOverrule`

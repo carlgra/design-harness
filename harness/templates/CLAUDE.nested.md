@@ -49,6 +49,8 @@ decision there applies here unchanged. The method is in `{{HARNESS}}/FRAMEWORK.m
    touches, and refuses one that breaks a rule. Change the code, or amend the rule in
    the design in the same change with the reason; only where the review is wrong, list
    the finding in the change's note under `Overruled` with why. Never switch the review off.
+   A change that weakens a rule of the design says so in its note, by the rule's id, or
+   it is refused. A pull request opened without `safe-push` fails the harness check.
 8. **Anything found and not finished is an issue before the conversation ends**, in the
    repository whose scope it falls in, with what was seen and what it needs.
 

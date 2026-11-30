@@ -28,6 +28,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,7 +47,7 @@ const maxDiff = 400_000
 
 // Finding is one line of a session's findings.
 type Finding struct {
-	Kind string // BREACH, UNSTATED or UNSURE
+	Kind string // BREACH, WEAKENED, UNSTATED or UNSURE
 	ID   string // the rule, where the kind names one
 	Path string
 	Line string
@@ -56,11 +57,18 @@ type Finding struct {
 	Unanchored string
 	// Overruled is the reason the change's note gives for letting it stand.
 	Overruled string
+	// Stated is the note of the change that names a weakened rule: the
+	// weakening is a decision made on the record, not one slipped in.
+	Stated string
 }
+
+// Refuses reports whether a finding is of a kind that can refuse a change: a
+// rule broken, or a rule weakened.
+func (f Finding) Refuses() bool { return f.Kind == "BREACH" || f.Kind == "WEAKENED" }
 
 // Counts reports whether a finding refuses the change.
 func (f Finding) Counts() bool {
-	return f.Kind == "BREACH" && f.Unanchored == "" && f.Overruled == ""
+	return f.Refuses() && f.Unanchored == "" && f.Overruled == "" && f.Stated == ""
 }
 
 // Change is what is reviewed.
@@ -69,17 +77,24 @@ type Change struct {
 	Subjects   []string
 	Paths      []string // every path it touches
 	Code       []string // those the design accounts for: not the design's own documents
+	Design     []string // the design and the spines, where the change alters them
 	Notes      map[string]string
 	Diff       string
 	Withheld   []string // files whose diff did not fit
 }
+
+// Reviewable reports whether the change has anything to read against the
+// design: code, or the design itself. A change to notes alone has not.
+func (c Change) Reviewable() bool { return len(c.Code)+len(c.Design) > 0 }
 
 // Review is a change reviewed.
 type Review struct {
 	Repo     string
 	Mode     string // required or advice
 	Model    string
+	Bin      string // the command that ran the session
 	Change   Change
+	Before   []Asked  // earlier answers that refused this same tree
 	Handed   []string // the documents the session was given
 	Findings []Finding
 	Reply    string
@@ -102,6 +117,7 @@ func main() {
 	baseFlag := flag.String("base", "", "review HEAD against this commit (default: where the branch left the default branch)")
 	commitFlag := flag.String("commit", "", "review this one past commit against its first parent, read in a checkout of its own")
 	outFlag := flag.String("out", "", "also write the review as Markdown to this file")
+	recordedFlag := flag.String("recorded", "", "run no session: read a pull request's text on standard input and refuse unless it records a review of this commit")
 	claudeBin := "claude"
 	if b := os.Getenv("HARNESS_CLAUDE"); b != "" {
 		claudeBin = b
@@ -147,6 +163,27 @@ func main() {
 		fatal(err)
 	}
 
+	if *recordedFlag != "" {
+		if mode != "required" {
+			fmt.Printf("review: the design says review: %s. No record of a review is asked for.\n", mode)
+			return
+		}
+		head := rev(root, *recordedFlag)
+		if head == "" {
+			fatal(fmt.Errorf("%s: no such commit here", *recordedFlag))
+		}
+		text, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			fatal(err)
+		}
+		if err := recorded(root, string(text), head, rev(root, *baseFlag), set.Model); err != nil {
+			fmt.Fprintf(os.Stderr, "review: REFUSED: %v.\nPush the branch with harness/safe-push, which reviews it and records the review here.\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("review: OK. The pull request records a review of %s that passed, by %s.\n", short(head), set.Model)
+		return
+	}
+
 	dir := root
 	var ch Change
 	if *commitFlag != "" {
@@ -183,18 +220,21 @@ func main() {
 		}
 	}
 
-	rv := Review{Repo: repo.Name, Mode: mode, Model: set.Model, Change: ch}
-	if len(ch.Code) == 0 {
-		fmt.Printf("review: %s: the change touches no file the design accounts for. Nothing to review.\n", repo.Name)
+	rv := Review{Repo: repo.Name, Mode: mode, Model: set.Model, Bin: *claudeFlag, Change: ch}
+	if !ch.Reviewable() {
+		fmt.Printf("review: %s: the change touches no file the design accounts for, and not the design. Nothing to review.\n", repo.Name)
 		if *outFlag != "" {
 			write(*outFlag, rv.Markdown())
 		}
 		return
 	}
-	spines := touched(repo, ch.Code)
+	spines := touched(repo, ch)
 	text, handed := compose(string(prompt), doc, repo, spines, ch)
 	rv.Handed = handed
-	fmt.Printf("review: %s: %d file(s) changed, read against %s, model %s\n", repo.Name, len(ch.Code), strings.Join(handed, ", "), set.Model)
+	fmt.Printf("review: %s: %d file(s) changed, read against %s, model %s\n", repo.Name, len(ch.Code)+len(ch.Design), strings.Join(handed, ", "), set.Model)
+	if rv.By() != byClaude {
+		fmt.Printf("review: the session is run by %s, not the claude tool. The review's record says so, and the check on the server does not take it for a review.\n", rv.Bin)
+	}
 
 	reply, err := session.Claude(*claudeFlag, dir, "Read", "Grep", "Glob")(set.Model, text)
 	rv.Reply = reply
@@ -204,6 +244,26 @@ func main() {
 		rv.Err = fmt.Errorf("the reply ends with no %q line: the change was not reviewed", set.Verdict)
 	} else {
 		rv.Findings = judge(parse(reply), defined(repo, spines), ch)
+	}
+	// A past commit is read to learn how the review does, not to pass a
+	// change, so its answer is not kept.
+	if rv.Err == nil && *commitFlag == "" {
+		log := askedPath(root)
+		tree, _ := git(root, "rev-parse", ch.Head+"^{tree}")
+		tree = strings.TrimSpace(tree)
+		if !rv.Refused() {
+			rv.Before = refusedBefore(log, tree)
+		}
+		a := Asked{Tree: tree, Verdict: "pass"}
+		if rv.Refused() {
+			a.Verdict = "refused"
+		}
+		for _, f := range rv.Findings {
+			if f.Counts() {
+				a.Findings = append(a.Findings, fmt.Sprintf("%s %s: %s", f.ID, where(f), f.Why))
+			}
+		}
+		remember(log, a)
 	}
 
 	fmt.Print(rv.Text())
@@ -262,6 +322,12 @@ func baseOf(root string) string {
 // rules, not the code held to them.
 func isDesign(p string) bool { return strings.HasPrefix(p, "design/") }
 
+// isRules reports whether a path is a document that states rules: the design
+// or a spine. A note under design/changes states none.
+func isRules(p string) bool {
+	return p == design.DocPath || (strings.HasPrefix(p, "design/spines/") && strings.HasSuffix(p, ".md"))
+}
+
 // changeBetween reads a change from git: what it touches, what its commits
 // say, the notes it adds and its diff.
 func changeBetween(root, base, head string) (Change, error) {
@@ -280,6 +346,8 @@ func changeBetween(root, base, head string) (Change, error) {
 		ch.Paths = append(ch.Paths, p)
 		if !isDesign(p) {
 			ch.Code = append(ch.Code, p)
+		} else if isRules(p) {
+			ch.Design = append(ch.Design, p)
 		} else if strings.HasPrefix(p, "design/changes/") && strings.HasSuffix(p, ".md") {
 			if note, err := git(root, "show", head+":"+p); err == nil {
 				ch.Notes[p] = note
@@ -294,8 +362,10 @@ func changeBetween(root, base, head string) (Change, error) {
 	}
 	// The diff is handed over a file at a time, so that when it does not all
 	// fit the session is told exactly which files it must read for itself.
+	// The design's own diff goes first: it is small, and it is what a rule
+	// weakened is read from.
 	b := &strings.Builder{}
-	for _, p := range ch.Code {
+	for _, p := range append(append([]string{}, ch.Design...), ch.Code...) {
 		d, err := git(root, "diff", "-U8", base, head, "--", p)
 		if err != nil {
 			return ch, fmt.Errorf("git diff %s: %w", p, err)
@@ -310,19 +380,23 @@ func changeBetween(root, base, head string) (Change, error) {
 	return ch, nil
 }
 
-// touched are the spines of the areas the changed files are in, in the
-// design's order.
-func touched(repo *design.Repo, paths []string) []*design.Spine {
+// touched are the spines of the areas the changed files are in, and the
+// spines the change itself alters, in the design's order.
+func touched(repo *design.Repo, ch Change) []*design.Spine {
 	in := map[string]bool{}
-	for _, p := range paths {
+	for _, p := range ch.Code {
 		for _, a := range repo.AreasOf(p) {
 			in[a] = true
 		}
 	}
+	altered := map[string]bool{}
+	for _, p := range ch.Design {
+		altered[p] = true
+	}
 	var out []*design.Spine
 	for i := range repo.Spines {
 		sp := &repo.Spines[i]
-		if in[sp.Name] && sp.Err == nil && !design.IsSkeleton(sp.Doc) {
+		if (in[sp.Name] || altered[sp.Path]) && sp.Err == nil && !design.IsSkeleton(sp.Doc) {
 			out = append(out, sp)
 		}
 	}
@@ -416,7 +490,7 @@ var (
 	// A finding is a line that opens with its kind. A rule's id may carry
 	// the name of its area. The path ends at a colon and a line, or at the
 	// dash before the reason.
-	withRule = regexp.MustCompile(`^(BREACH|UNSURE)\s+((?:[A-Za-z0-9._-]+/)?(?:INV|ADR)-\d+)\s+(\S+?)(?::(\d+(?:-\d+)?))?\s+(?:—|–|-)\s+(.+)$`)
+	withRule = regexp.MustCompile(`^(BREACH|WEAKENED|UNSURE)\s+((?:[A-Za-z0-9._-]+/)?(?:INV|ADR)-\d+)\s+(\S+?)(?::(\d+(?:-\d+)?))?\s+(?:—|–|-)\s+(.+)$`)
 	noRule   = regexp.MustCompile(`^(UNSTATED)\s+(\S+?)(?::(\d+(?:-\d+)?))?\s+(?:—|–|-)\s+(.+)$`)
 )
 
@@ -453,37 +527,6 @@ func defined(repo *design.Repo, spines []*design.Spine) map[string]bool {
 	return ids
 }
 
-var (
-	overruledHead = regexp.MustCompile(`(?i)^#{1,6}\s+(?:the\s+)?overruled\b`)
-	overruledItem = regexp.MustCompile(`^\s*[-*]\s+((?:[A-Za-z0-9._-]+/)?(?:INV|ADR)-\d+)\s*(?:\x60([^\x60]+)\x60|(\S+\.\S+))?\s*(?::|—|–|-)\s*(.+)$`)
-)
-
-// Overrule is one finding a person has let stand, in the change's note: a
-// rule, the file where it is given, and the reason.
-type Overrule struct{ ID, Path, Reason string }
-
-// overruled reads the section Overruled of each note of the change. An item
-// with no reason overrules nothing.
-func overruled(notes map[string]string) []Overrule {
-	var out []Overrule
-	for _, note := range notes {
-		in := false
-		for _, line := range strings.Split(note, "\n") {
-			if strings.HasPrefix(strings.TrimSpace(line), "#") {
-				in = overruledHead.MatchString(strings.TrimSpace(line))
-				continue
-			}
-			if !in {
-				continue
-			}
-			if m := overruledItem.FindStringSubmatch(line); m != nil && strings.TrimSpace(m[4]) != "" {
-				out = append(out, Overrule{ID: m[1], Path: m[2] + m[3], Reason: strings.TrimSpace(m[4])})
-			}
-		}
-	}
-	return out
-}
-
 // bare is an id without the name of its document.
 func bare(id string) string {
 	if i := strings.LastIndex(id, "/"); i >= 0 {
@@ -494,24 +537,48 @@ func bare(id string) string {
 
 // judge decides which findings count. A breach counts when its rule is one
 // the session was handed and its file is one the change touches; otherwise
-// the session has cited what is not there, and that refuses nothing. A
-// breach the change's note overrules, with a reason, is said and stands.
+// the session has cited what is not there, and that refuses nothing. A rule
+// weakened counts when the document it is said of is one the change alters,
+// and the change's note does not name the rule: a rule is weakened by
+// deciding to, on the record, and never in passing. A finding the change's
+// note overrules, with a reason, is said and stands.
 func judge(found []Finding, ids map[string]bool, ch Change) []Finding {
 	in := map[string]bool{}
 	for _, p := range ch.Paths {
 		in[p] = true
 	}
-	over := overruled(ch.Notes)
+	var over []design.Overrule
+	var notes []string
+	for p, note := range ch.Notes {
+		over = append(over, design.Overrules(note)...)
+		notes = append(notes, p)
+	}
+	sort.Strings(notes)
 	for i := range found {
 		f := &found[i]
-		if f.Kind != "BREACH" {
+		switch f.Kind {
+		case "BREACH":
+			switch {
+			case !ids[f.ID]:
+				f.Unanchored = "the design and the spines handed over define no " + f.ID
+			case !in[f.Path]:
+				f.Unanchored = f.Path + " is not a file this change touches"
+			}
+		case "WEAKENED":
+			// The rule may be gone altogether, so its id need not be
+			// defined now. The document must be one the change alters.
+			if !in[f.Path] || !isRules(f.Path) {
+				f.Unanchored = f.Path + " is not the design or a spine as this change alters it"
+			}
+			named := regexp.MustCompile(`\b` + regexp.QuoteMeta(bare(f.ID)) + `\b`)
+			for _, p := range notes {
+				if named.MatchString(ch.Notes[p]) {
+					f.Stated = p
+					break
+				}
+			}
+		default:
 			continue
-		}
-		switch {
-		case !ids[f.ID]:
-			f.Unanchored = "the design and the spines handed over define no " + f.ID
-		case !in[f.Path]:
-			f.Unanchored = f.Path + " is not a file this change touches"
 		}
 		for _, o := range over {
 			if bare(o.ID) == bare(f.ID) && (o.Path == "" || o.Path == f.Path) {
@@ -541,11 +608,15 @@ func (r Review) Text() string {
 	}
 	for _, f := range r.Findings {
 		switch {
+		case f.Counts() && f.Kind == "WEAKENED":
+			fmt.Fprintf(b, "FAIL  %s is weakened, and the change's note does not name it: %s: %s\n", f.ID, where(f), f.Why)
 		case f.Counts():
 			fmt.Fprintf(b, "FAIL  %s: %s: %s\n", f.ID, where(f), f.Why)
-		case f.Kind == "BREACH" && f.Overruled != "":
+		case f.Refuses() && f.Overruled != "":
 			fmt.Fprintf(b, "WARN  %s: %s: %s (overruled in the change's note: %s)\n", f.ID, where(f), f.Why, f.Overruled)
-		case f.Kind == "BREACH":
+		case f.Kind == "WEAKENED" && f.Stated != "":
+			fmt.Fprintf(b, "WARN  %s is weakened, as %s says: %s: %s\n", f.ID, f.Stated, where(f), f.Why)
+		case f.Refuses():
 			fmt.Fprintf(b, "WARN  the session cited what it was not given, so this refuses nothing: %s: %s: %s (%s)\n", f.ID, where(f), f.Why, f.Unanchored)
 		case f.Kind == "UNSURE":
 			fmt.Fprintf(b, "WARN  unsure, %s: %s: %s\n", f.ID, where(f), f.Why)
@@ -553,9 +624,12 @@ func (r Review) Text() string {
 			fmt.Fprintf(b, "WARN  the design does not say this: %s: %s\n", where(f), f.Why)
 		}
 	}
+	if n := len(r.Before); n > 0 {
+		fmt.Fprintf(b, "WARN  this same code was refused %d time(s) before, and passes now with no line changed. The pull request says so.\n", n)
+	}
 	switch {
 	case r.Refused() && r.Mode == "required":
-		b.WriteString("review: REFUSED. The change breaks a rule the design states. Three ways on: change the code; amend the rule in the design, in this change, with the reason; or, where the review is wrong, list the finding under a heading Overruled in the change's note, as `- INV-012 path/to/file: why`, and it stands on the record.\n")
+		b.WriteString("review: REFUSED. The change breaks a rule the design states, or weakens one without saying so. Three ways on: change the code; amend the rule in the design, in this change, and name the rule and the reason in the change's note; or, where the review is wrong, list the finding under a heading Overruled in the change's note, as `- INV-012 path/to/file: why`, and it stands on the record.\n")
 	case r.Refused():
 		b.WriteString("review: the change breaks a rule the design states. The design says review: advice, so nothing is refused.\n")
 	default:
@@ -568,15 +642,20 @@ func indent(s string) string {
 	return "    " + strings.ReplaceAll(strings.TrimSpace(s), "\n", "\n    ") + "\n"
 }
 
-// Markdown is the review for a pull request.
+func cell(s string) string { return strings.ReplaceAll(s, "|", "\\|") }
+
+// Markdown is the review for a pull request. What whoever merges must see
+// comes first: that the session was not the claude tool, that findings were
+// overruled by the change's own author, that a rule was weakened, that the
+// same code was refused before. Its last line is the review's record.
 func (r Review) Markdown() string {
 	b := &strings.Builder{}
 	head := "passed"
 	switch {
 	case r.Err != nil:
 		head = "could not be made"
-	case len(r.Change.Code) == 0:
-		head = "had nothing to read: the change touches no file the design accounts for"
+	case !r.Change.Reviewable():
+		head = "had nothing to read: the change touches no file the design accounts for, and not the design"
 	case r.Refused() && r.Mode == "required":
 		head = "refused the change"
 	case r.Refused():
@@ -584,31 +663,72 @@ func (r Review) Markdown() string {
 	}
 	fmt.Fprintf(b, "## Review against the design: %s\n\n", head)
 	if r.Err != nil {
-		fmt.Fprintf(b, "%v\n", r.Err)
+		fmt.Fprintf(b, "%v\n\n%s\n", r.Err, r.Marker())
 		return b.String()
 	}
-	if len(r.Change.Code) == 0 {
+	if !r.Change.Reviewable() {
+		b.WriteString(r.Marker() + "\n")
 		return b.String()
 	}
-	fmt.Fprintf(b, "%d file(s) read against %s, by %s.\n\n", len(r.Change.Code), strings.Join(r.Handed, ", "), r.Model)
+	if r.By() != byClaude {
+		fmt.Fprintf(b, "> **The session was run by `%s`, put in place of the claude tool. This is not a review by %s.**\n\n", r.Bin, r.Model)
+	}
+	var over, weak []Finding
+	for _, f := range r.Findings {
+		switch {
+		case f.Refuses() && f.Unanchored == "" && f.Overruled != "":
+			over = append(over, f)
+		case f.Kind == "WEAKENED" && f.Unanchored == "" && f.Stated != "":
+			weak = append(weak, f)
+		}
+	}
+	if len(over) > 0 {
+		fmt.Fprintf(b, "> **%d finding(s) of this review are overruled in the change's own note.** Whoever merges decides whether each reason holds.\n", len(over))
+		for _, f := range over {
+			fmt.Fprintf(b, "> - %s at `%s`: %s **Overruled:** %s\n", f.ID, where(f), f.Why, f.Overruled)
+		}
+		b.WriteString("\n")
+	}
+	if len(weak) > 0 {
+		fmt.Fprintf(b, "> **%d rule(s) are weakened by this change.** Its note names each; whoever merges decides.\n", len(weak))
+		for _, f := range weak {
+			fmt.Fprintf(b, "> - %s at `%s`: %s\n", f.ID, where(f), f.Why)
+		}
+		b.WriteString("\n")
+	}
+	if n := len(r.Before); n > 0 {
+		fmt.Fprintf(b, "> **This same code was refused %d time(s) before it passed, with no line changed.** What was said then:\n", n)
+		for _, a := range r.Before {
+			for _, f := range a.Findings {
+				fmt.Fprintf(b, "> - %s\n", f)
+			}
+		}
+		b.WriteString("\n")
+	}
+	fmt.Fprintf(b, "%d file(s) read against %s, by %s.\n\n", len(r.Change.Code)+len(r.Change.Design), strings.Join(r.Handed, ", "), r.Model)
 	if len(r.Findings) > 0 {
 		b.WriteString("| | Rule | Where | What |\n|---|---|---|---|\n")
 		for _, f := range r.Findings {
 			kind := map[string]string{"UNSTATED": "not in the design", "UNSURE": "unsure"}[f.Kind]
 			switch {
+			case f.Counts() && f.Kind == "WEAKENED":
+				kind = "**weakened, and the note does not say so**"
 			case f.Counts():
 				kind = "**breach**"
-			case f.Kind == "BREACH" && f.Overruled != "":
-				kind = "overruled: " + f.Overruled
-			case f.Kind == "BREACH":
+			case f.Refuses() && f.Unanchored != "":
 				kind = "not counted: " + f.Unanchored
+			case f.Refuses() && f.Overruled != "":
+				kind = "overruled: " + f.Overruled
+			case f.Kind == "WEAKENED":
+				kind = "weakened, as " + f.Stated + " says"
 			}
-			fmt.Fprintf(b, "| %s | %s | `%s` | %s |\n", kind, f.ID, where(f), strings.ReplaceAll(f.Why, "|", "\\|"))
+			fmt.Fprintf(b, "| %s | %s | `%s` | %s |\n", cell(kind), f.ID, where(f), cell(f.Why))
 		}
 		b.WriteString("\n")
 	}
 	b.WriteString("<details>\n<summary>What the session said</summary>\n\n")
 	b.WriteString(strings.TrimSpace(r.Reply))
-	b.WriteString("\n\n</details>\n")
+	b.WriteString("\n\n</details>\n\n")
+	b.WriteString(r.Marker() + "\n")
 	return b.String()
 }
