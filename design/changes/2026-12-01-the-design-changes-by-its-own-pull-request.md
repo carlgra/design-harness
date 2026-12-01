@@ -29,6 +29,9 @@ Rules this weakens or withdraws, on purpose:
   refuses nothing.
 - **ADR-0017**: its overrule is removed.
 - **INV-008** (adoption): a skeleton no longer asks anything of a note.
+- **INV-007** (adoption): reworded to list everything the `reverse` command writes. It
+  said "only `design/DESIGN.md`" while the same document has it write spines and
+  `design/replaces.md`; the cold read refused the push for that contradiction.
 - **INV-016** (roots): a nested repository no longer takes a note's sections from its
   root.
 
