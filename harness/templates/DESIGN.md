@@ -126,7 +126,8 @@ Work happens on a change branch, `feat/<what>` or `fix/<what>` unless `branches:
 frontmatter says otherwise, never on `main`. `harness/safe-push`
 runs the checker, which also runs the repository's own gate once `validate:` in the
 frontmatter names one, has the change reviewed against this document, pushes the branch
-and opens the pull request. CI runs the checker again. Once `main` is protected on the
+and opens the pull request. Where the repository has the CI workflow, it runs the
+checker again. Once `main` is protected on the
 server, and `protection: required` is switched on in the frontmatter to hold it so,
 nothing reaches `main` any other way. A person merges. The change ends with this
 document saying what is now true.

@@ -401,7 +401,11 @@ repository spends learning how the review reads its code; `off` runs no session,
 then the checker refuses every invariant that has neither a check nor a test.
 
 To see what the review would have said of a change already merged:
-`go -C harness run ./cmd/review -commit <rev>`. It needs the `claude` command-line
+`go -C harness run ./cmd/review -commit <rev>`. To see what it would have said of the
+last fifty: `go -C harness run ./cmd/review -last 50`. Read each one it would have
+refused: it is a breach that was merged, a rule the design states wrongly, or a false
+alarm, and knowing which is how you decide between `review: required` and
+`review: advice`. It needs the `claude` command-line
 tool, logged in; the model is in `harness/review/review.yaml`.
 
 How often the review is wrong is kept in `harness/review/cases.md`: the review tried on

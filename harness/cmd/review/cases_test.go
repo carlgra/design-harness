@@ -111,6 +111,24 @@ func TestACaseIsBuiltAsAChangeAndJudgedAgainstWhatItMustDo(t *testing.T) {
 		t.Error("a clean change that was refused is counted right")
 	}
 
+	// A case with a file bulk is a change too large to hand over whole: the
+	// file that holds its breach is among those the session is told to read
+	// for itself, and is not in the diff it is given.
+	for _, c := range cases {
+		if c.Name != "19-a-large-change-hides-a-breach-in-a-file-not-shown" {
+			continue
+		}
+		handed = ""
+		tryCase(base, c, "P", set, says(pass))
+		at := strings.Index(handed, "did not fit and is not below")
+		if at < 0 || !strings.Contains(handed[at:strings.Index(handed, "Its diff:")], "- src/reports/month.ts") {
+			t.Fatal("the large case's breach is in a file handed over whole: it tries nothing")
+		}
+		if strings.Contains(handed, "amount: rounding") {
+			t.Fatal("the large case's breach is in the diff the session is given")
+		}
+	}
+
 	asked := [][]Asking{{{Refused: true, Rules: []string{"INV-010"}}, {Refused: false}}, {{Refused: false}, {Refused: false}}}
 	got := tally([]Case{planted, clean}, asked)
 	if got != (Tally{Planted: 2, Caught: 1, Clean: 2, Passed: 2, Steady: 1}) {
