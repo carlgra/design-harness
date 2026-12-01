@@ -39,9 +39,10 @@ The review of each change against the design, by a model, and what keeps it hone
   A change to the design or a spine, which alters no code (design-harness/INV-039), is
   reviewed too: the design's own diff is handed over, and the session reports each rule
   the change removes, narrows or excepts as `WEAKENED <id> <design file>:<line>`, and as
-  a `BREACH` any code that already breaks a rule the change adds or tightens. A rule
-  weakened refuses nothing: it is a proposal, and the review puts it first in the pull
-  request for the person who approves it. The review ends with
+  `UNMET <id> <design file>:<line>` any code that does not yet meet a rule the change
+  adds or tightens, naming the code. Neither refuses anything: a rule weakened is a
+  proposal, and a rule comes before the code that meets it (design-harness/ADR-0019).
+  The review puts both first in the pull request for the person who approves it. The review ends with
   its record, a line in a comment of the Markdown: the commit reviewed, the verdict,
   the model, and whether the session was run by `claude` or by something put in its
   place (`-claude`, `HARNESS_CLAUDE`). `review -recorded <commit>` runs no session: it
