@@ -314,7 +314,10 @@ func TestAnUpdateReplacesTheHarnessAndTheRulesAndNothingOfTheProjects(t *testing
 		t.Fatalf("the fixture did not change the file:\n%s", fresh)
 	}
 	write("CLAUDE.md", stale+"\n## After\n\nThe project's last word.\n")
-	write("harness/coldread/coldread.yaml", "model: the-projects-own\nverdict: \"VERDICT:\"\n")
+	settings := []string{"harness/coldread/coldread.yaml", "harness/reverse/reverse.yaml", "harness/review/review.yaml"}
+	for _, name := range settings {
+		write(name, "model: the-projects-own\nverdict: \"VERDICT:\"\n")
+	}
 	write("harness/FRAMEWORK.md", "# changed in place\n")
 
 	out := run(t, "sh", script, "--update", root)
@@ -330,8 +333,10 @@ func TestAnUpdateReplacesTheHarnessAndTheRulesAndNothingOfTheProjects(t *testing
 	if strings.Count(got, "design-harness:begin") != 1 || strings.Count(got, "design-harness:end") != 1 {
 		t.Errorf("the marks are not as they were:\n%s", got)
 	}
-	if !strings.Contains(read("harness/coldread/coldread.yaml"), "the-projects-own") {
-		t.Error("an update replaced the project's settings")
+	for _, name := range settings {
+		if !strings.Contains(read(name), "the-projects-own") {
+			t.Errorf("an update replaced the project's settings in %s", name)
+		}
 	}
 	if strings.Contains(read("harness/FRAMEWORK.md"), "changed in place") {
 		t.Error("an update did not replace the harness")

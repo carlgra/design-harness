@@ -138,7 +138,7 @@ else
       tests_in "$T/harness" > "$HAD"
       # The settings are the project's own: its model.
       KEEP="$(mktemp -d)"
-      for f in coldread/coldread.yaml reverse/reverse.yaml; do
+      for f in coldread/coldread.yaml reverse/reverse.yaml review/review.yaml; do
         [ ! -f "$T/harness/$f" ] || { mkdir -p "$KEEP/$(dirname "$f")"; cp "$T/harness/$f" "$KEEP/$f"; }
       done
       # A harness from before the commands were named for what they do
