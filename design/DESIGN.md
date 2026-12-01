@@ -152,7 +152,8 @@ read by a machine: which paths hold the code (`files:`), the areas the code is d
 into (`spines:`), which tests must exist (`tests:`), the checks of the rules it states
 (`rules:`), the repository's own gate (`validate:`), whether each change is reviewed
 (`review:`, which is `required` unless it says `advice`, where a breach is said and
-nothing is refused, or `off`, where no session is run), and what the push asks for
+nothing is refused, or `off`, where no session is run), whether a changed design is
+read cold (`coldread:`, with the same three values), and what the push asks for
 (`commits:`, `branches:`, `protection:`, `notes:`). `size:` is a number of lines a
 repository may set for its own documents; the method sets none. Each key is defined in
 the spine of the area that reads it.
@@ -187,7 +188,7 @@ This repository is divided into seven areas, and uses the method on itself:
 |---|---|---|
 | `check` | The checker, and the checks of rules with their lists of known breaches | `design/spines/check.md` |
 | `review` | The review of each change, its record, and the cases it is measured on | `design/spines/review.md` |
-| `coldread` | Two questions put to sessions with no memory, as advice on a design | `design/spines/coldread.md` |
+| `coldread` | The questions put to sessions with no memory; the one that refuses an unclear design at the push, and the cases it is measured on | `design/spines/coldread.md` |
 | `adoption` | `bootstrap`, the survey, the skeleton, the draft and the templates | `design/spines/adoption.md` |
 | `push` | `safe-push`, the hooks, branch names, subjects, the server's protection | `design/spines/push.md` |
 | `backtest` | A rule or a boundary tried against the repository's history | `design/spines/backtest.md` |
@@ -215,8 +216,9 @@ Two packages belong to no area, because every area uses them:
   decided without judgment is read by a person (ADR-0002).
 - **A session reads and reports; a command decides.** A session that reviews a change
   may refuse it, and only for a rule the design states, named by id, in a file the
-  change touches (ADR-0017). A session that drafts or advises replaces nothing a person
-  wrote unless that person forces it (coldread/ADR-0003, adoption/ADR-0004).
+  change touches (ADR-0017). A session that reads a changed design cold may refuse it,
+  and only by the verdict it ends with (coldread/ADR-0003). A session that drafts
+  replaces nothing a person wrote unless that person forces it (adoption/ADR-0004).
 - **Adopting takes nothing away.** It overwrites no file and replaces no hook a
   project already uses. What it adds that can refuse a push is the refusal to push
   `main`, and the checker, against frontmatter written so that it passes; the project's
@@ -341,7 +343,9 @@ it. The value of the small check is that a FAIL is never argued with.
 - **Lint the prose**: require every decision to have a reason of some length, every
   invariant a proof in a fixed grammar. It measures form, is satisfied by filler, and
   refuses honest documents that are shaped differently.
-- **Have a model judge the design in CI.** See coldread/ADR-0003.
+- **Have a model judge every design at every push.** A session reads a design only
+  where a change alters it, and judges whether it can be followed, not its form. See
+  coldread/ADR-0003.
 - **Fail on `TODO(design)`.** The adoption pull request is itself pushed through the
   checker, with the marks still in it; refusing them would make the method impossible
   to adopt through its own door. They are counted and reported instead (check/INV-010).

@@ -47,10 +47,11 @@ part you are about to change. Where the design divides the code into areas (`spi
 frontmatter), each area's own rules are in its spine, `design/spines/<area>.md`:
 `go -C harness run ./cmd/check -for <path>...` names the documents to read for the paths
 you are about to change. Read those, and not the spines of other areas. If what you need is not there, that is the first thing to
-fix. When a design change is material, `go -C harness run ./cmd/coldread -change "..."`
-asks two sessions with no memory whether the document explains the repository and whether
-the change could be built from it alone; paste what they say into the pull request. It is
-advice for whoever merges, not a gate.
+fix. Where a change alters the design or a spine, `harness/safe-push` has each altered
+document read by a session with no memory, and refuses the push where it cannot explain
+the repository from it: the document must say what it found missing. To ask before you
+push, `go -C harness run ./cmd/coldread -only comprehension`, with `-spine <area>` for
+an area.
 
 ## Setup after clone
 
@@ -77,7 +78,9 @@ harness/hooks/install
 - The prompts under `harness/coldread/`, `harness/reverse/` and `harness/review/` are
   code: a change to what a session is told is a change with a note. After a change to
   `harness/review/review.md`, its settings or its cases, run
-  `go -C harness run ./cmd/review -cases` and commit `harness/review/cases.md`.
+  `go -C harness run ./cmd/review -cases` and commit `harness/review/cases.md`. After a
+  change to `harness/coldread/comprehension.md`, its settings or its cases, run
+  `go -C harness run ./cmd/coldread -cases` and commit `harness/coldread/cases.md`.
 - The design is divided into seven areas, each with a spine under `design/spines/`. A
   rule of one area goes in its spine; `design/DESIGN.md` holds what binds them all.
 <!-- design:project:end -->

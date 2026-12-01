@@ -154,7 +154,7 @@ harness/             everything that is copied into a project
   cmd/subject        is a commit's subject a Conventional Commit (optional, per repository)
   cmd/branch         is a name a change branch's: feat/ or fix/, or the pattern the design gives
   cmd/sync           at a root: clone and fetch the repositories its design lists
-  safe-push          the one way a branch is pushed: check, review against the design, push, open the pull request
+  safe-push          the one way a branch is pushed: check, cold read of a changed design, review against the design, push, open the pull request
   hooks/             pre-push and commit-msg, and their installer
   templates/         the design, a change note, CLAUDE.md, the CI workflow
   review/            what the reviewing session is told, and its settings
@@ -270,9 +270,7 @@ write the design first, then the code it describes.
 go -C harness run ./cmd/check                 # does the code still agree with the design
 cp harness/templates/change.md design/changes/$(date +%F)-what-changes.md
                                               # every change starts with a note: problem, plan, alternatives, files
-go -C harness run ./cmd/coldread -change-file design/changes/<the note>.md -out coldread.md
-                                              # when the design change is material: advice for whoever merges
-harness/safe-push                             # check, push, open the pull request; a person merges
+harness/safe-push                             # check, read a changed design cold, review, push, open the pull request; a person merges
 ```
 
 A rule the code is to be held to is stated in the design and given a check. Try it
@@ -288,8 +286,8 @@ The list only shrinks. `backtest` with no arguments also says how well the areas
 `spines:` fit the way the code has changed.
 
 `harness/FRAMEWORK.md` is the whole method: how the document is written, what the machine
-checks and deliberately does not, how a change lands, and why a cold read advises and
-never gates.
+checks and deliberately does not, how a change lands, and how a changed design is read
+cold before it is pushed.
 
 ## Keeping a project's harness current
 
@@ -315,8 +313,9 @@ everything else.
 - A rule's check is a pattern, a path or a command. A rule about which module may import
   which is a pattern only where imports are written as paths; otherwise it needs a
   command of the project's own.
-- It does not let a model gate a merge, or admit anything. A cold read advises, a
-  draft proposes, a person decides.
+- It lets a model refuse a push in two places only, and admit nothing: a change that
+  breaks a rule the design states, and a changed design that a session with no memory
+  cannot explain. A draft proposes, a person decides and a person merges.
 - It reads definitions from protobuf only. A contracts repository in another format has
   its notes held to the `servers` block and nothing scanned.
 - It does not open pull requests anywhere but GitHub; elsewhere, `harness/safe-push

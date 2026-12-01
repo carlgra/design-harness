@@ -281,3 +281,147 @@ func TestADocumentThatIsNotADesignIsRefusedBeforeAnySessionIsStarted(t *testing.
 		t.Errorf("the refusal reads as a verdict:\n%s", out)
 	}
 }
+
+// The kept results are those of the prompt, the settings and the cases as
+// they stand: change any of them and this fails until `coldread -cases` has
+// been run again.
+func TestTheColdReadsCasesWereTriedWithThisPrompt(t *testing.T) {
+	dir := filepath.Join("..", "..", "coldread")
+	want, err := fingerprint(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, CasesReport))
+	if err != nil {
+		t.Fatalf("the cases have never been tried: %v. Run  go -C harness run ./cmd/coldread -cases", err)
+	}
+	m := fingerprintLine.FindStringSubmatch(string(b))
+	if m == nil || m[1] != want {
+		t.Fatalf("%s was written for another prompt, model or set of cases (it says %v, they are %s). Run  go -C harness run ./cmd/coldread -cases", CasesReport, m, want)
+	}
+	cases, err := loadCases(filepath.Join(dir, CasesDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	clear, unclear := 0, 0
+	for _, c := range cases {
+		if c.Clear {
+			clear++
+		} else {
+			unclear++
+		}
+	}
+	if clear == 0 || unclear == 0 {
+		t.Fatalf("the cases must hold both clear designs and unclear ones: %d and %d", clear, unclear)
+	}
+}
+
+// How the cold read did is counted from what it answered: an unclear design
+// is right when failed, a clear one when passed, and anything else is wrong.
+func TestTheCasesAreTalliedFromTheAnswers(t *testing.T) {
+	cases := []Case{{Name: "a", Clear: true}, {Name: "b"}}
+	asked := [][]Answer{{"passed", "failed"}, {"failed", "no verdict line"}}
+	got := tally(cases, asked)
+	if got != (Tally{Unclear: 2, Failed: 1, Clear: 2, Passed: 1, Steady: 0}) {
+		t.Fatalf("tally: %+v", got)
+	}
+	text := report(cases, asked, session.Settings{Model: "m"}, 2, "0123456789abcdef", "2026-01-01")
+	for _, want := range []string{"**1 of 2**", "| a | pass | 1 of 2 | passed; failed |", "fingerprint: 0123456789abcdef"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("the report lacks %q:\n%s", want, text)
+		}
+	}
+}
+
+// What a push asks: only the documents the change alters, each of its own
+// session; a text that passed is not asked about again; a skeleton is not
+// read; and one failure, or one session that could not run, is told apart.
+func TestOnlyTheChangedDocumentsAreReadAndAPassIsKept(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	write := func(name, body string) {
+		p := filepath.Join(root, filepath.FromSlash(name))
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git := func(args ...string) string {
+		cmd := exec.Command("git", append([]string{"-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	const doc = "---\nspines:\n  - name: a\n    files: [a/**]\n  - name: b\n    files: [b/**]\n---\n\n# work\n\n## What must always hold\n\n## Decisions\n\n## Files\n"
+	write("design/DESIGN.md", doc)
+	write("design/spines/a.md", "---\ntests: []\n---\n\n# a\n\nThe rules of a.\n")
+	write("design/spines/b.md", "---\ntests: []\n---\n\n# b\n\nThe rules of b.\n")
+	git("init", "-q", "-b", "main")
+	git("add", "-A")
+	git("commit", "-q", "-m", "first")
+	base := git("rev-parse", "HEAD")
+	write("design/spines/a.md", "---\ntests: []\n---\n\n# a\n\nThe rules of a, changed.\n")
+	write("a/code.txt", "code\n")
+	git("add", "-A")
+	git("commit", "-q", "-m", "second")
+
+	repo, err := design.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs, err := changedDocs(root, base, repo)
+	if err != nil || len(docs) != 1 || docs[0].Spine != "a" {
+		t.Fatalf("the documents the change alters: %+v, %v; want the spine of a alone", docs, err)
+	}
+
+	var seen []string
+	say := "VERDICT: FAIL"
+	runner := func(model, prompt string) (string, error) {
+		seen = append(seen, prompt)
+		return "Reasons.\n\n" + say, nil
+	}
+	kept := filepath.Join(root, ".git", "harness-coldreads.jsonl")
+	tst := test{Name: "comprehension", Prompt: "PROMPT"}
+	set := session.Settings{Model: "m", Verdict: "VERDICT:"}
+	ask := func() []Reading {
+		d, _ := changedDocs(root, base, repo)
+		return readChanged(repo, doc, d, tst, set, runner, kept)
+	}
+
+	got := ask()
+	if outcome(got) != 1 || len(seen) != 1 || !strings.Contains(seen[0], "The rules of a, changed.") || strings.Contains(seen[0], "The rules of b.") {
+		t.Fatalf("a failed document: outcome %d (%v), %d session(s), handed:\n%v", outcome(got), got[0].Err, len(seen), seen)
+	}
+	say = "VERDICT: PASS"
+	got = ask()
+	if outcome(got) != 0 || got[0].Refused != 1 || got[0].Kept || len(seen) != 2 {
+		t.Fatalf("the same text, passing after a refusal: %+v, %d session(s)", got[0], len(seen))
+	}
+	if md := changedMarkdown("work", "required", got, false); !strings.Contains(md, "passed after this same text was refused 1 time(s)") {
+		t.Fatalf("a pass after a refusal is not said first:\n%s", md)
+	}
+	got = ask()
+	if outcome(got) != 0 || !got[0].Kept || len(seen) != 2 {
+		t.Fatalf("a text that passed was asked about again: %+v, %d session(s)", got[0], len(seen))
+	}
+
+	// A session that cannot run is not a verdict.
+	write("design/spines/a.md", "---\ntests: []\n---\n\n# a\n\nChanged again.\n")
+	git("commit", "-q", "-am", "third")
+	repo, _ = design.Load(root)
+	runner = func(model, prompt string) (string, error) { return "", errors.New("not logged in") }
+	if got = ask(); outcome(got) != 2 {
+		t.Fatalf("a session that could not run: outcome %d, want 2", outcome(got))
+	}
+
+	// A skeleton is not read at all.
+	sk := []Reading{{Path: "design/DESIGN.md"}}
+	skeletonDoc := "# work\n\n" + design.SkeletonMark + "\n"
+	if got = readChanged(repo, skeletonDoc, sk, tst, set, runner, kept); got[0].Skipped == "" || outcome(got) != 0 {
+		t.Fatalf("a skeleton was put to a session: %+v", got[0])
+	}
+}

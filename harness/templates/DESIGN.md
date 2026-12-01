@@ -54,6 +54,10 @@ notes:
 # advice (it is said), or off (no session; the checker then refuses every
 # invariant that has no check and names no test).
 # review: required
+# The cold read of a change to this design or a spine, by a model, at the push:
+# required (a document a session with no memory cannot explain refuses the
+# push; this is what it is without the line), advice (it is said), or off.
+# coldread: required
 # Documents this design took its rules from, each to be retired: the checker
 # names every one still there.
 # replaces:

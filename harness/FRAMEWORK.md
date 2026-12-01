@@ -126,6 +126,7 @@ rules:                 # the check of a rule this document states (optional); se
     from: 2027-01-01   #   before this day it reports; from it, it refuses
 size: 800              # a size this repository sets its documents (optional; the method sets none)
 review: required       # the review of each change: required (the default), advice or off
+coldread: required     # the cold read of a changed design: required (the default), advice or off
 replaces:              # documents the design took its rules from, to be retired (optional)
   - docs/ARCHITECTURE.md
 ---
@@ -336,13 +337,11 @@ is sometimes wrong is switched off.
 4. **Make the design say what will be true**, then make the code agree with it. A new file
    goes under a glob in `files:`. A new rule gets an invariant and the test that proves
    it, named in `tests:`.
-5. **Ask for a cold read** when the change to the design is material:
-   `go -C harness run ./cmd/coldread -change-file design/changes/<the note>.md -out coldread.md`,
-   and paste `coldread.md` into the pull request.
-6. **Push through the one door**, `harness/safe-push`. It refuses `main`, runs the
-   checker, has the change reviewed against the design, pushes the branch and opens the
-   pull request with the review in it. Never type `git push`.
-7. **A person merges.** CI ran the checker again; `main` is protected behind it.
+5. **Push through the one door**, `harness/safe-push`. It refuses `main`, runs the
+   checker, has each design document the change alters read cold, has the change
+   reviewed against the design, pushes the branch and opens the pull request with both
+   in it. Never type `git push`.
+6. **A person merges.** CI ran the checker again; `main` is protected behind it.
 
 ### The review of every change
 
@@ -429,16 +428,41 @@ Two questions, each put to its own fresh session with no tools, handed the promp
 Each ends its reply with `VERDICT: PASS` or `VERDICT: FAIL`. The script reads that line
 and judges nothing itself.
 
-A document that is not yet a design is refused before any session is started: a
-skeleton nobody has drafted, one whose frontmatter accounts for no files, or one with no
-section for what must always hold, for decisions or for files. The command says which
-it found and what to do first. A draft with `TODO(design)` still in it is a design, and
-is read.
+**A design nobody can follow is not merged.** Where a change alters `design/DESIGN.md`
+or a spine, `safe-push` puts the comprehension question to a session for each altered
+document: the design alone, or the design and that spine. A FAIL refuses the push, and
+it is a list of what the document does not say: mend the document and push again. A
+change that alters no design document starts no session, and a text that passed is not
+asked about again.
 
-**It is advice, not a gate.** A FAIL is a list of what the document does not say. Most of
-the time the right response is to mend the document and ask again; sometimes the session
-is wrong, and the person who merges says so. The verdicts go on the pull request for that
-person. A model's opinion never blocks a merge and never permits one.
+```
+coldread: work: 1 changed design document(s), each read by a session with no memory
+
+design/spines/billing.md: FAIL
+  ... INV-014 says nothing is charged while the reconciler holds an account, and the
+  reconciler is described nowhere in what I was given ...
+```
+
+What fails a design is listed in the prompt: a purpose or a part that cannot be said,
+something the document leans on and never explains, something it sends the reader
+elsewhere for, two parts that disagree, a part with no files, an answer that had to be
+guessed. What it leaves to the code does not fail it, and nor does a rule that names no
+test, which the checker answers for.
+
+A model is sometimes wrong, so how often is measured. `harness/coldread/cases/` holds
+small designs, clear ones and ones made unclear, and `go -C harness run ./cmd/coldread
+-cases` writes how the cold read did on them to `harness/coldread/cases.md`. A pass
+that follows a refusal of the same text says so in the pull request. The frontmatter's
+`coldread:` is `required` unless it says `advice`, where a failure is said and nothing
+is refused, or `off`. Try it on your own design before relying on it:
+`go -C harness run ./cmd/coldread -only comprehension`, and with `-spine <area>`.
+
+**Asked by hand** it is advice: both questions, of a draft during adoption or of a
+change before it is built, `-change-file design/changes/<the note>.md` for readiness.
+Then a document that is not yet a design is refused before any session is started: a
+skeleton nobody has drafted, one whose frontmatter accounts for no files, or one with no
+section for what must always hold, for decisions or for files. A draft with
+`TODO(design)` still in it is a design, and is read.
 
 The prompts are `harness/coldread/comprehension.md` and `readiness.md`; the model is
 in `harness/coldread/coldread.yaml`, and a session has no spending cap. It needs the `claude` command-line tool,
@@ -576,6 +600,8 @@ go -C harness run ./cmd/check -report out.md     # the run as a report for a pul
 go -C harness run ./cmd/backtest                 # the areas and every rule, against the last 200 changes
 go -C harness run ./cmd/backtest -forbid '...' -files 'src/**'   # a rule not yet written down
 go -C harness run ./cmd/coldread -change "..."   # two fresh sessions read the design
+go -C harness run ./cmd/coldread -changed origin/main   # what the push asks: each changed design document, read cold
+go -C harness run ./cmd/coldread -cases          # try the cold read on the kept cases
 go -C harness run ./cmd/coldread -only comprehension
 go -C harness run ./cmd/reverse survey          # what a machine can see
 go -C harness run ./cmd/reverse draft           # draft the design from the code

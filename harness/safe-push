@@ -282,6 +282,33 @@ trap 'rm -f "$REPORT"' EXIT
 go -C "$HARNESS" run ./cmd/check -report "$REPORT" || die "The checker failed. Nothing pushed."
 
 # --------------------------------------------------------------------------
+step "Cold read of a changed design"
+# A DESIGN NOBODY CAN FOLLOW IS NOT MERGED. Where this change alters the
+# design or an area's spine, each altered document is handed to a session
+# with no memory, which is asked to explain the repository from it alone. A
+# document it cannot explain refuses the push, with what it found missing.
+# A change that alters no design document starts no session. There is no flag
+# to skip it: the design says `coldread: advice` or `coldread: off`, on the
+# record.
+COLD="$(mktemp)"
+COLDREADER="$(mktemp -d)"
+trap 'rm -rf "$REPORT" "$COLD" "$COLDREADER"' EXIT
+go -C "$HARNESS" build -o "$COLDREADER/coldread" ./cmd/coldread || die "The cold read could not be built. Nothing pushed."
+set +e
+"$COLDREADER/coldread" -harness "$HARNESS" -changed "$(git merge-base "origin/$MAIN" HEAD)" -out "$COLD"
+COLDREAD=$?
+set -e
+COLD_KEPT="$(git rev-parse --absolute-git-dir)/harness-coldread.md"
+if [ -s "$COLD" ]; then cp "$COLD" "$COLD_KEPT"; else rm -f "$COLD_KEPT"; fi
+case "$COLDREAD" in
+  0) ;;
+  1) die "A session with no memory could not explain the repository from a design document this change alters.
+What it found missing is above, and in $COLD_KEPT. Nothing pushed." ;;
+  *) die "A changed design document could not be read cold, and a design that was not read is not pushed.
+The cold read needs the claude command-line tool, logged in. Nothing pushed." ;;
+esac
+
+# --------------------------------------------------------------------------
 step "Review against the design"
 # THE CHECKER PROVES WHAT A PATTERN OR A COMMAND CAN. Every other rule the
 # design states is held here: one session reads this change's code against
@@ -298,7 +325,7 @@ step "Review against the design"
 # merged unreviewed.
 REVIEW="$(mktemp)"
 REVIEWER="$(mktemp -d)"
-trap 'rm -rf "$REPORT" "$REVIEW" "$REVIEWER"' EXIT
+trap 'rm -rf "$REPORT" "$COLD" "$COLDREADER" "$REVIEW" "$REVIEWER"' EXIT
 # Built and then run, not `go run`: that answers 1 whatever the command
 # answered, and "refused" must not be mistaken for "could not be reviewed".
 go -C "$HARNESS" build -o "$REVIEWER/review" ./cmd/review || die "The reviewer could not be built. Nothing pushed."
@@ -308,6 +335,8 @@ REVIEWED=$?
 set -e
 # The review is kept beside the repository's git data as well, for a server
 # this script opens no pull request on: whoever opens it puts the review in.
+# The cold read of a changed design goes where the review goes, after it.
+if [ -s "$COLD" ]; then printf '\n' >> "$REVIEW"; cat "$COLD" >> "$REVIEW"; fi
 KEPT="$(git rev-parse --absolute-git-dir)/harness-review.md"
 if [ -s "$REVIEW" ]; then cp "$REVIEW" "$KEPT"; else rm -f "$KEPT"; fi
 case "$REVIEWED" in
