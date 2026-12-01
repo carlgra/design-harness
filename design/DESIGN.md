@@ -154,7 +154,7 @@ into (`spines:`), which tests must exist (`tests:`), the checks of the rules it 
 (`review:`, which is `required` unless it says `advice`, where a breach is said and
 nothing is refused, or `off`, where no session is run), whether a changed design is
 read cold (`coldread:`, with the same three values), and what the push asks for
-(`commits:`, `branches:`, `protection:`). `size:` is a number of lines a
+(`commits:`, `branches:`, `protected:`, `protection:`). `size:` is a number of lines a
 repository may set for its own documents; the method sets none. Each key is defined in
 the spine of the area that reads it.
 
@@ -170,8 +170,9 @@ anywhere else as `checkout/ADR-0003`, and the design's is cited from a spine as
 **What happens to a change.** There are two kinds, and a change is one or the other
 (ADR-0019, INV-039).
 
-*A change to code* is nearly every change. It is held to the design as the default
-branch has it: the checker runs at every commit, and `safe-push`, the one way a branch
+*A change to code* is nearly every change. It is held to the design as the branch it
+is headed for has it, the default branch or another the design protects
+(push/INV-041): the checker runs at every commit, and `safe-push`, the one way a branch
 is pushed, runs in order:
 
 1. **The checker.** It refuses what a machine can prove with no judgment: a file no
@@ -207,7 +208,7 @@ This repository is divided into seven areas, and uses the method on itself:
 | `adoption` | `bootstrap`, the survey, the skeleton, the draft and the templates | `design/spines/adoption.md` |
 | `push` | `safe-push`, the hooks, branch names, subjects, the server's protection | `design/spines/push.md` |
 | `backtest` | A rule or a boundary tried against the repository's history | `design/spines/backtest.md` |
-| `roots` | Several repositories under one root: the map and the contracts rules | `design/spines/roots.md` |
+| `roots` | Several repositories under one root: the map, and citations of the root | `design/spines/roots.md` |
 
 Two packages belong to no area, because every area uses them:
 
@@ -277,7 +278,9 @@ critical rules that keep the overall design good.
   area, which change when a file or a test is added and decide nothing. A change that
   alters anything else of them together with a file the design accounts for is refused
   at the commit and at the push, so that code is only ever held to a design a person
-  has already approved. *(the checker, `test:
+  has already approved. Where the branch a change is headed for has no design yet,
+  nothing is approved and nothing is compared: adopting the method adds the design and
+  the harness in one change. *(the checker, `test:
   TestAChangeAltersTheDesignOrTheCodeAndNeverBoth`)*
 - **INV-040** — The checker runs at every commit as well as at every push: the
   `pre-commit` hook runs it, without the repository's own gate, and refuses the commit
@@ -322,7 +325,7 @@ that due. None is accepted as final.
 | ADR-0017: how often the review is wrong | Measured on the kept cases, whose results are in `harness/review/cases.md`: small changes, a breach seen only through a file the change does not touch, a change across three places and two spines, and a change of over 500 files. `review -last N` replays it over a repository's own history. Not measured: a real repository's largest changes, a design with dozens of spines, any model but the configured one | A case added each time the review misses a breach or cries one in use | The first breach merged that the review passed |
 | ADR-0019: a person approved it | The harness makes a change to the design a pull request of its own and says first what it weakens. Whether a person read and approved it is the server's to hold: a required approval, or a rule that names who must approve a change under `design/`. The harness does not read that setting, and an agent with the right to merge could merge its own proposal | `protection` reading that the default branch requires an approval, and that `design/` has an owner where the server has such a rule | The first design change merged that no person approved |
 | ADR-0019: a wrong finding | Where the review wrongly says code breaks a rule, the author cannot let it stand. The ways on are to ask again, which the pull request then says; to make the rule say what it means, by a proposal; or `review: advice` | How often it happens, counted from the refusals a repository keeps | A change held up by a finding that a person judged wrong |
-| INV-039, INV-040, ADR-0019: approved before built | These were proposed and approved as a change to the design alone, as ADR-0019 asks, so the code does not do them yet: the checker does not refuse a change that alters the design with code, there is no `pre-commit` hook, the review still refuses a rule weakened unless a note names it and still reads an overrule, and adoption still writes a first note | The change to the code that follows this one, with the tests the two invariants name | This design merged |
+| push/INV-041, roots/ADR-0010: approved before built | Proposed and approved as a change to the design alone, so the code does not do them yet: `safe-push` has no `--check` and, with the hook, knows only the default branch, and the checker still has rules of its own for a contracts repository, protobuf definitions and `serves:` | The change to the code that follows this one, with the tests the invariants name | This design merged |
 | INV-040 | The hooks are installed by `harness/hooks/install`, once in each clone; a clone where nobody ran it commits unchecked, and the push and CI are what catch it | none the harness can give: git does not carry hooks with a clone | not due |
 | INV-012 | a check refuses a path on one person's machine; that nothing names a particular project is held by the review | none a pattern can give without a list of every project's name | not due |
 
@@ -623,9 +626,8 @@ So:
   the code is changed; or, where the rule is wrong, a change to the rule is proposed.
 - Nothing is written into the repository to describe a change. A design's decisions
   carry their own reasons and what was rejected; why one changed is in the pull
-  request and the commit message, and git keeps both. `design/changes/` is retired,
-  but for the contracts repository under a root, whose notes are a list of who serves
-  each definition (roots/ADR-0010).
+  request and the commit message, and git keeps both. `design/changes/` is retired
+  everywhere.
 
 A rule states what will prove it when it is proposed, `test: <name>` in its text. The
 test arrives with the code, which adds its name to `tests:`; until then the review

@@ -48,7 +48,7 @@ Bringing the method to a repository: bootstrap, the survey, the skeleton, the dr
 - `prompt` prints what that session would be handed.
 - `where` is for scripts: it prints as `key=value` lines what `bootstrap` needs to know
   of a repository: its rules file, the runner its workflows run on, and under a root its
-  place in the root and the contracts repository beside it.
+  place in the root.
 
 With `-spine <area>`, `skeleton` and `draft` do the same for one area's spine
 (INV-022); a draft of the design that defines areas has each one's skeleton written
@@ -109,16 +109,9 @@ hooks, and runs the checker. Each step is skipped when the thing is already ther
 - `--standalone` gives a repository under a root its own copy of the harness. It is
   still a repository under the root: it belongs on the map, takes the root's rules, and
   its citations of the root are followed.
-- The nested workflow also checks out the contracts repository the root's map lists
-  beside this one. Where that has no GitHub remote, bootstrap says the workflow cannot
-  check it out, and the checker refuses in CI until a person adds the step. A private
-  root or contracts repository needs a secret, which a person sets and names on the
-  checkout step; the harness fixes no name for it.
-- A contracts repository's skeleton says from which day its notes are held to listing
-  who serves each definition (`notes: from:`); no other skeleton has the key, and
-  adoption writes no note. A repository
-  that merged contracts already name as a server does not pass until its design names
-  its tests; bootstrap prints the refusals and finishes (INV-009).
+- A private root needs a secret for the nested workflow to check it out, which a
+  person sets and names on the checkout step; the harness fixes no name for it.
+- Adoption writes no note and no skeleton asks anything of one.
 
 ## What must always hold
 
@@ -142,10 +135,9 @@ hooks, and runs the checker. Each step is skipped when the thing is already ther
   end of a rules file that is already there and leaving every line of it as it was,
   and commits nothing; the rules go in the file that holds the repository's standing
   instructions, and a `CLAUDE.md` that only points at `AGENTS.md` is not written to; where there is an `AGENTS.md` and no `CLAUDE.md` the rules go into `AGENTS.md`, and a `CLAUDE.md` is written that only imports it, so that no agent is left untold; a repository under a root whose harness is an earlier form is not adopted until the root is updated, and is given no harness of its own; and a project it has run on passes the checker with its own copy of the
-  harness alone, or, adopted under a root, with the root's and no copy (roots/INV-016); the
-  one exception is a repository merged contracts already name as a server, which is
-  refused until it names its tests (roots/INV-018). With `--update`, and only then, it replaces what is the harness's:
-  `harness/`, less the project's two settings files, and the method's rules between
+  harness alone, or, adopted under a root, with the root's and no copy (roots/INV-016). With `--update`, and only then, it replaces what is the harness's:
+  `harness/`, less the project's two settings files, `harness/coldread/coldread.yaml` and
+  `harness/reverse/reverse.yaml`, and the method's rules between
   their marks in the rules file; and nothing else.
   *(`test: TestBootstrappingAnExistingProjectLeavesItPassingAndOverwritesNothing`,
   `test: TestAnUpdateReplacesTheHarnessAndTheRulesAndNothingOfTheProjects`, `test:
@@ -243,5 +235,5 @@ does not guess; it keeps the template's runner and says the line is one to check
 |---|---|
 | `bootstrap` | Adopts the method in a project: copies `harness/`, then adds what is missing, where the project keeps such things, and overwrites nothing (INV-009). `--update` replaces a project's harness and keeps its settings. |
 | `harness/cmd/reverse/` | Reverse-engineering (ADR-0004): `survey.go` is the survey and the skeleton; `main.go` the five steps, the reply's two parts, and the writes; `where.go` what the `where` step works out for `bootstrap`: the rules file, and the runner the repository's workflows run on. `bootstrap_test.go` runs the real `bootstrap`. `spine.go` is the same steps for one area with `-spine`: the survey of the area alone, the skeleton, the prompt and the draft of its spine, and the skeletons a drafted design's areas are given. `main.go` also keeps what a draft took from each existing document in `design/replaces.md`, and hands a draft the rules a person states with `-rules`. |
-| `harness/reverse/` | `reverse.md`, what a drafting session is told, which under a root includes citing the root and, beside a contracts repository, filling `serves:` for each definition it serves that it can name a test for; `reverse.yaml`, the model. `spine.md` is what a session drafting one area's spine is told. |
-| `harness/templates/` | `DESIGN.md`, the shape of a design, with the placeholders a skeleton fills, `{{NAME}}`, `{{DATE}}`, `{{FILES}}`, `{{VALIDATE}}`, `{{COMMITS}}`, `{{NOTES}}`, `{{REPOS}}` and `{{PARENT}}`; `CLAUDE.md`, the rules for an agent; `harness.yml`, the CI workflow; `CLAUDE.nested.md` and `harness.nested.yml`, the same two for a repository under a root (roots/ADR-0009). For roots/ADR-0010, `CLAUDE.nested.md` states both halves of the rule; and `harness.nested.yml` has one line, `{{CONTRACTS_CHECKOUT}}`, that bootstrap replaces with a checkout step for the contracts repository or removes. `spine.md` is the shape of a spine, with `{{AREA}}`, `{{REPO}}` and `{{FILES}}`. |
+| `harness/reverse/` | `reverse.md`, what a drafting session is told, which under a root includes citing the root; `reverse.yaml`, the model. `spine.md` is what a session drafting one area's spine is told. |
+| `harness/templates/` | `DESIGN.md`, the shape of a design, with the placeholders a skeleton fills, `{{NAME}}`, `{{DATE}}`, `{{FILES}}`, `{{VALIDATE}}`, `{{COMMITS}}`, `{{REPOS}}` and `{{PARENT}}`; `CLAUDE.md`, the rules for an agent; `harness.yml`, the CI workflow; `CLAUDE.nested.md` and `harness.nested.yml`, the same two for a repository under a root (roots/ADR-0009). `spine.md` is the shape of a spine, with `{{AREA}}`, `{{REPO}}` and `{{FILES}}`. |

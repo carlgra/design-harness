@@ -16,31 +16,29 @@ tests:
 
 # roots
 
-Several repositories under one root: the map, citations of the root, and the contracts rules. This is the spine of one area of the harness. What binds every area is in
+Several repositories under one root: the map, and citations of the root. This is the spine of one area of the harness. What binds every area is in
 `design/DESIGN.md`, which is read first; its rules are cited here as `design-harness/<id>`.
 
 ## How it works
 
-**Root, nested repository, contracts repository.** A root is a repository whose design
+**Root and nested repository.** A root is a repository whose design
 lists the repositories checked out beneath it (ADR-0009). A nested repository has a design
 of its own and runs the root's harness by relative path (INV-016). Every command finds its
 repository from the directory it was typed in, and the root as the nearest directory above
 that holds both a design and a harness. A repository's name is the last part of its
 `origin` remote without `.git`, or its directory's name when it has no remote; a citation
 of the root is qualified by that name, `project/ADR-0004`, and one qualified by any other
-name is not looked up. The contracts repository is the first entry of the map whose kind
-is `contracts` and that is not planned.
+name is not looked up.
 
 **The map** is `repos:` in the root's frontmatter. An entry has a `path:` relative to the
-root; a `kind:` in the root's own words, of which the harness gives meaning to one,
-`contracts`; a `remote:` it is cloned from, left out for one that is local only; and
+root; a `kind:` in the root's own words, which the harness gives no meaning to; a `remote:` it is cloned from, left out for one that is local only; and
 `status: planned` for one that is decided and does not exist yet. A missing or empty
 `repos:` is no map, and nothing is held to it.
 
 ```yaml
 repos:
   - path: contracts
-    kind: contracts
+    kind: definitions
     remote: git@github.com:acme/contracts.git
   - path: billing
     kind: service
@@ -58,61 +56,11 @@ a citation of the root into the root's design (INV-015). `cmd/reverse`, at a roo
 the map from the repositories it finds, with a kind guessed from each name for a person to
 correct.
 
-**The contracts rules** (ADR-0010) are switched on by one thing: a map entry of kind
-`contracts`. Where no entry has the kind and the signs of a contracts repository are
-there, a `serves:` key, a `servers` block or a hand-written `.proto` file, the checker
-says in one line that the rules are off, and refuses nothing for it.
-
-A definition is an RPC, or a field of a top-level message whose name ends `Request`, in a
-`.proto` file a person wrote: one not under `gen/` at the top of the repository, nor under
-a directory named `vendor` or `node_modules`. Its name is package, service or message, and
-RPC or field, joined by dots: `billing.v1.BillingService.CreateInvoice`,
-`billing.v1.CreateInvoiceRequest.currency`. A definition is new when the working tree has
-it and the merged state, the remote's default branch as last fetched, does not. The fields
-of a request message that is itself new are not listed one by one.
-
-A change note in the contracts repository carries a fenced block whose info string is
-`servers`: a YAML list of the definitions the change adds, each with the repository that
-serves it and the ones that call it, by their paths on the map, or `[]` when it adds none.
-
-````
-```servers
-- name: billing.v1.CreateInvoiceRequest.currency
-  server: billing
-  callers: [ledger]
-```
-````
-
-A serving repository answers under `serves:` in its own frontmatter, each item a
-definition's `name:` and the `test:` that covers it:
-
-```yaml
-serves:
-  - name: billing.v1.CreateInvoiceRequest.currency
-    test: TestAnInvoiceIsIssuedInItsCurrency
-```
-
-In the contracts repository the checker refuses (INV-017):
-
-- a note the rules bind that has no `servers` block; which notes are bound follows
-  `notes: from:`, while every note is read for entries whatever its date;
-- an entry with no name, no server or no caller, or whose server or caller is not on the
-  map;
-- a new definition that no note lists;
-- a remote with no default branch fetched, since a branch read against itself would pass
-  everything.
-
-In every other repository under the root it refuses (INV-018):
-
-- an entry naming this repository as server, whose definition has merged, with no item
-  under `serves:` that names a test;
-- a contracts repository that is not checked out;
-- a test `serves:` names that does not exist, which is held in every repository, under a
-  root or not.
-
-A malformed block is refused wherever it is read and never taken for an empty one. Whether
-an entry's server and callers are on the map is checked in the contracts repository only,
-so one repository never goes red for the wording of another's note.
+**How a project's parts talk to each other is the project's to say** (ADR-0010). The
+harness has no notion of an interface, a definition or a service. A project that
+requires its repositories or its areas to talk only through definitions kept in one
+place, gRPC or anything else, states that as a rule of its design and gives it a check
+where one can be written; the review holds the rest, as it holds any rule.
 
 ## What must always hold
 
@@ -131,25 +79,6 @@ so one repository never goes red for the wording of another's note.
   TestARepositoryUnderARootUsesTheRootsHarnessAndRules`, `test:
   TestANestedRepositoryTakesItsRulesFromTheRoot`, `test:
   TestARootsSkeletonCarriesTheMap`)*
-- **INV-017** — In a contracts repository, every RPC and every field added to an
-  existing request message is listed in a change note with the repository that serves
-  it and at least one that calls it, each on the root's map; and every note the rules
-  bind says what it adds, or that it adds nothing. *(`test:
-  TestANewDefinitionIsListedWithItsServer`, `test:
-  TestTheServersBlockIsReadFromItsFence`, `test:
-  TestTheProtoScanFindsRPCsAndRequestFields`)*
-- **INV-018** — A repository the contracts repository names as serving a definition
-  names, under `serves:`, a test that exists for it. A name binds from the moment a
-  merged definition declares it, and not before. A contracts repository that cannot be
-  read is a refusal. A test `serves:` names exists in every repository, whether or not
-  a contracts repository is found; and where the map gives no repository the kind
-  while the signs of one are there, the checker says the rules are off.
-  *(`test: TestAListedDefinitionIsRefusedUntilItsServerNamesATest`,
-  `test: TestAPlannedEntryBindsNoServerUntilItsDefinitionMerges`, `test:
-  TestARepositorysRoleIsReadFromTheRootsMap`, `test:
-  TestATestServesNamesExistsWhateverTheMapSays`, `test:
-  TestTheContractsRulesSayWhenTheyAreOff`)*
-
 ## What no machine proves yet
 
 Each rule below is held by a person reading, with what would prove it and what makes
@@ -157,9 +86,6 @@ that due. None is accepted as final.
 
 | Gap | Today | Destination | Trigger |
 |---|---|---|---|
-| INV-017 | definitions are read from protobuf only; a contracts repository in another format, OpenAPI or JSON Schema, has its notes held to the block and nothing scanned | a scan per format, behind the same two rules | the first project whose contracts are not protobuf |
-| INV-017 | a contracts repository whose default branch is neither `main` nor `master`, checked out without `origin/HEAD`, as a CI checkout is, is refused until a step sets it | the workflow template sets it after checkout | the first such repository |
-| INV-018 | the test a server names is proved to exist, not to exercise the definition | none a machine can give: it is read at review | not due |
 | INV-016 | a nested repository's CI needs a secret that can read a private root, set by hand | none: it is a setting on the server | not due |
 
 ## Decisions
@@ -202,56 +128,37 @@ design.
   name before an id of this design's own would be read as another's. The slash is the
   one form, and the refusal of an id that lands nowhere says so.
 
-### ADR-0010 — A definition names the repository that serves it, and the server names its test
+### ADR-0010 — The harness knows nothing of how a project's parts talk to each other
 
-Where a root keeps a contracts repository, a new RPC or request field is not finished
-when its definition merges. The note that adds it names the repository that serves it
-and the ones that call it, and from the moment the definition is merged the serving
-repository's checker refuses until its design names a test for it. The two halves are
-checked where each is owned: the listing in the contracts repository, the test in the
-server.
+Until 2026-12-01 the harness had rules of its own for one way of building: a repository
+of kind `contracts` holding protobuf definitions, a scan of those definitions, and a
+`serves:` key by which a service named a test for each RPC it served. It was one
+project's architecture, written into the tool. The owner, on 2026-12-01: "you need to
+separate the harness from the implementation - it could be GRPC or it could be fastapi
+or something else - the point was that the harness should enforce the rules as stated
+in the design".
 
-The fault this exists for is a definition that merges, is generated into every
-client, is called, and is served by nobody, or is accepted by a server that ignores
-the new field. Each repository's own checks pass throughout; only the pair of them is
-wrong. A request field is held to this and a response field is not, because a server
-that ignores a request field changes what a caller asked for, while a response field
-nobody fills is visible to the first caller that reads it.
-
-What is merged binds, and nothing else: a name in a note with no definition is a
-design, and a branch of the contracts repository is a proposal. So a server is never
-held to something that may not land, and a definition and its server can be built in
-either order.
-
-The rules bind where the root's map names a contracts repository, and the map can fail
-to: the kind is a word a person types. A project with definitions, `servers` blocks and
-`serves:` in its designs, whose map calls that repository something else, has every
-rule off and a checker that passes. So the checker says when the rules are off and the
-signs of a contracts repository are there. It says it in a line and refuses nothing,
-because the signs are evidence and not proof: a repository may hold `.proto` files for
-another reason, and a check that is sometimes wrong is switched off (design-harness/ADR-0002). One
-part needs no map at all and is held everywhere: a test `serves:` names exists.
+So those rules are withdrawn, with `serves:`, the meaning of the kind `contracts`, the
+scan of `.proto` files and the two invariants of this spine that stated them. A
+project that wants such a rule writes it in its own design, for instance: all
+communication between areas goes through gRPC as defined in `contracts/`, with no
+exceptions. It gives the rule a check where one can be written, a pattern that forbids
+one area importing another's code, or a command of its own that reads its interface
+definitions (check/ADR-0015); and the review holds every change to the rest
+(design-harness/ADR-0017). The harness enforces what the design states. It does not
+choose what a design states.
 
 #### Alternatives rejected
 
-- **A registry of who serves what, kept at the root.** A third place to keep in step
-  with the definition and the server, changed in a third pull request.
-- **An annotation in the definition itself**, an option naming the server. It ties the
-  check to one format and puts a deployment fact into an interface.
-- **Bind the server from the note alone**, before the definition merges. A server would
-  be refused for a field that does not exist yet and might never.
-- **Refuse when the signs are there and the map gives no repository the kind.** A
-  root that keeps `.proto` files for something other than its services' interfaces
-  could not pass without mislabelling a repository.
-- **Find the contracts repository by its name or its files when no entry has the
-  kind.** The map would then say one thing and the checker do another; the kind is the
-  one switch, and the line says to set it.
-- **Skip the check when the contracts repository is not on disk.** In CI that is every
-  run of a workflow someone forgot to extend, and a check that is silently skipped is
-  believed.
-- **Require a test that calls the definition by name.** Nothing can tell that from a
-  test that merely mentions it; the name of the test is proved, and what it walks is
-  read at review.
+- **Keep the rules for protobuf and add others as projects ask.** Each is a parser and
+  a set of rules to maintain for an architecture the harness has no business choosing,
+  and a project whose interfaces are in a format it does not read is held to nothing
+  while appearing to be.
+- **Keep them behind a switch.** They were behind one, the kind `contracts`, and a tool
+  that does one project's architecture when a word is typed is still that project's
+  tool.
+- **Keep a list of who serves each definition**, in notes or in one file. A second
+  account of what the definitions already say, maintained by hand.
 
 ## Files
 
