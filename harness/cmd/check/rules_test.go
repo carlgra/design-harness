@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -325,5 +326,70 @@ func TestTheCheckerCountsWhatTheNotesOverrule(t *testing.T) {
 	}
 	if res.Overrules != 2 || res.Overruling != 1 {
 		t.Fatalf("want 2 overrules in 1 note, got %d in %d", res.Overrules, res.Overruling)
+	}
+}
+
+// A new breach is never let through by adding it to the rule's list. A line
+// added to a list in a change is refused, unless the rule's own check changed
+// in that change and the list was recorded afresh; and where the list cannot
+// be compared with the default branch at all, that is refused, not passed.
+func TestAListLengthenedByHandIsRefused(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	design.ForgetGitEnv()
+	repo := spined(t, ruledHead, nil, map[string]string{"src/cart/add.ts": "import { charge } from \"../billing/charge\"\n"})
+	if err := recordKnown(repo, nil, &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", repo.Root, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	git("add", "-A")
+	git("commit", "-q", "-m", "the rule adopted")
+	git("checkout", "-q", "-b", "feat/refunds")
+	t.Setenv("HARNESS_BASE", "main")
+
+	// The change adds a breach, and its author adds it to the list.
+	const list = "design/rules/INV-001.known"
+	putFile(t, repo, "src/cart/new.ts", "import { refund } from \"../billing/refund\"\n")
+	was, err := os.ReadFile(filepath.Join(repo.Root, list))
+	if err != nil {
+		t.Fatal(err)
+	}
+	putFile(t, repo, list, string(was)+"src/cart/new.ts: import { refund } from \"../billing/refund\"\n")
+	git("add", "-A")
+	git("commit", "-q", "-m", "refunds")
+	res := runChecksOn(reload(t, repo), day("2026-01-01"))
+	if !strings.Contains(failures(res), "1 breach(es) were added to "+list+" in this change, and the rule's check did not change") {
+		t.Fatalf("a breach let through by listing it was not refused:\n%s\n%v", failures(res), res.Warnings)
+	}
+
+	// The same growth where the rule's check was widened in the change is
+	// said, and not refused.
+	doc, _ := os.ReadFile(filepath.Join(repo.Root, "design/DESIGN.md"))
+	putFile(t, repo, "design/DESIGN.md", strings.Replace(string(doc), "except: [src/billing/**]", "except: [src/billing/**, src/ledger/**]", 1))
+	res = runChecksOn(reload(t, repo), day("2026-01-01"))
+	if strings.Contains(failures(res), "were added") || !strings.Contains(strings.Join(res.Warnings, "\n"), "with the rule's check changed in it") {
+		t.Fatalf("a list recorded afresh for a changed check: failures %q, warnings %q", failures(res), res.Warnings)
+	}
+	putFile(t, repo, "design/DESIGN.md", string(doc))
+
+	// A clone that cannot see where the change branched from: with a remote,
+	// refused; with nowhere it is pushed to, there is nothing to compare.
+	t.Setenv("HARNESS_BASE", "")
+	res = runChecksOn(reload(t, repo), day("2026-01-01"))
+	if strings.Contains(failures(res), "cannot be compared") {
+		t.Fatalf("a repository with no remote was refused for having no default branch:\n%s", failures(res))
+	}
+	git("remote", "add", "origin", filepath.Join(t.TempDir(), "nowhere.git"))
+	res = runChecksOn(reload(t, repo), day("2026-01-01"))
+	if !strings.Contains(failures(res), list+" cannot be compared with the default branch") {
+		t.Fatalf("a list that could not be compared was passed:\n%s", failures(res))
 	}
 }

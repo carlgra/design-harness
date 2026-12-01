@@ -21,6 +21,7 @@ tests:
   - TestARuleOnlyWarnsBeforeItsDay
   - TestAMendedBreachMustComeOffTheList
   - TestRecordingNeverAddsABreachToAnExistingList
+  - TestAListLengthenedByHandIsRefused
   - TestACheckBelongsToARuleTheDocumentStates
   - TestASpinesRuleReadsOnlyItsArea
   - TestNoFileMayBeWhereTheRuleSaysNone
@@ -131,9 +132,16 @@ still on disk. Neither refuses.
 - **INV-025** — A list of known breaches only shrinks by the checker's hand: an entry
   that is mended is refused until it is taken off, and recording never adds to a list
   that exists; a listed breach that moved to another file is followed, one for one.
+  An entry added to a list by any other hand is refused, unless the rule's own check
+  changed in the same change, which means what it reads or looks for (`files`,
+  `except`, `forbid`, `require`, `absent`, `run`), not its day; and where there is a
+  list, and the commit the change branched from cannot be read, that is refused and
+  not passed, except in a repository with no remote, which has no default branch to
+  be compared with.
   *(`test: TestAMendedBreachMustComeOffTheList`, `test:
   TestRecordingNeverAddsABreachToAnExistingList`, `test:
-  TestAKnownBreachIsFollowedWhenItsFileMoves`)*
+  TestAKnownBreachIsFollowedWhenItsFileMoves`, `test:
+  TestAListLengthenedByHandIsRefused`)*
 - **INV-026** — A command that fails and prints no breach could not be run, and is never
   taken for a clean tree. *(`test: TestACommandsLinesAreItsBreaches`)*
 - **INV-028** — A document over the size its repository set and a replaced document
@@ -149,8 +157,8 @@ that due. None is accepted as final.
 
 | Gap | Today | Destination | Trigger |
 |---|---|---|---|
-| INV-025 | An entry added to a list by hand is said as a warning and shown in the report, where the change's merge base can be read; in a clone without it nothing is said | Refused where the base can be read, and CI given the history to read it | The first list found longer than it was |
-| INV-024 | A pattern is read a line at a time, so a rule about what spans lines, or about which module imports which, needs a command | A check that reads a language's imports | The first project whose layering rule cannot be a pattern |
+| INV-025 | Whether a rule's check "changed" is read from its entry under `rules:`; a change to a script that a `run:` check calls is not seen, so a list recorded afresh after one is refused until the entry itself is touched | The command's own files counted as part of the check | The first such refusal |
+| INV-024 | A pattern is read a line at a time, so a rule about what spans lines, or about which module imports which, is given a `run:` check with a command of the project's own; `harness/FRAMEWORK.md` shows some. A pattern written for such a rule passes and holds nothing, and nothing says so | None planned: reading each language's imports is what those commands already do | A project whose rule no command can check |
 
 ## Decisions
 
