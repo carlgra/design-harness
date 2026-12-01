@@ -4,6 +4,7 @@
 # area's own test files.
 tests:
   - TestARuleWeakenedIsPutBeforeAPersonAndRefusesNothing
+  - TestCodeThatDoesNotYetMeetANewRuleIsNamedFirstAndRefusesNothing
   - TestAPullRequestIsReviewedOnlyWhereItRecordsAReviewOfItsHead
   - TestCodeRefusedAndThenPassedUnchangedSaysSo
   - TestTheKeptCasesWereTriedOnThisPromptAndModel
