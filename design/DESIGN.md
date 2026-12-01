@@ -191,7 +191,7 @@ is pushed, runs in order:
 or removed, or an area's boundary moved. It is a pull request of its own that alters
 no code. The checker runs on it; each document it alters is read cold, and one that
 cannot be explained is not pushed (coldread/ADR-0003); and the review says first, in
-the pull request, each rule it weakens and any code that already breaks a rule it adds.
+the pull request, each rule it weakens and any code that does not yet meet a rule it adds.
 None of that approves it. A person reads it, reasons about it and merges it, and only
 then is code written against it. Why it changed is said in the pull request and its
 commit message, which git keeps.
@@ -323,8 +323,6 @@ that due. None is accepted as final.
 | ADR-0017: how often the review is wrong | Measured on the kept cases, whose results are in `harness/review/cases.md`: small changes, a breach seen only through a file the change does not touch, a change across three places and two spines, and a change of over 500 files. `review -last N` replays it over a repository's own history. Not measured: a real repository's largest changes, a design with dozens of spines, any model but the configured one | A case added each time the review misses a breach or cries one in use | The first breach merged that the review passed |
 | ADR-0019: a person approved it | The harness makes a change to the design a pull request of its own and says first what it weakens. Whether a person read and approved it is the server's to hold: a required approval, or a rule that names who must approve a change under `design/`. The harness does not read that setting, and an agent with the right to merge could merge its own proposal | `protection` reading that the default branch requires an approval, and that `design/` has an owner where the server has such a rule | The first design change merged that no person approved |
 | ADR-0019: a wrong finding | Where the review wrongly says code breaks a rule, the author cannot let it stand. The ways on are to ask again, which the pull request then says; to make the rule say what it means, by a proposal; or `review: advice` | How often it happens, counted from the refusals a repository keeps | A change held up by a finding that a person judged wrong |
-| push/INV-041, roots/ADR-0010: approved before built | Proposed and approved as a change to the design alone, so the code does not do them yet: `safe-push` has no `--check` and, with the hook, knows only the default branch, and the checker still has rules of its own for a contracts repository, protobuf definitions and `serves:` | The change to the code that follows this one, with the tests the invariants name | This design merged |
-| adoption/INV-009: approved before built | Proposed and approved as a change to the design alone, so the code does not do it yet: an update keeps `harness/coldread/coldread.yaml` and `harness/reverse/reverse.yaml` and still replaces `harness/review/review.yaml`, so a project's choice of model for the review is lost at each update | The change to `bootstrap` that follows this one, with the test the invariant names extended to the third file | This design merged |
 | INV-040 | The hooks are installed by `harness/hooks/install`, once in each clone; a clone where nobody ran it commits unchecked, and the push and CI are what catch it | none the harness can give: git does not carry hooks with a clone | not due |
 | INV-012 | a check refuses a path on one person's machine; that nothing names a particular project is held by the review | none a pattern can give without a list of every project's name | not due |
 
@@ -633,8 +631,23 @@ test arrives with the code, which adds its name to `tests:`; until then the revi
 holds the rule. A check under `rules:` is design, and is proposed with the rule, with
 its list of the breaches already in the code.
 
+A proposal comes before its code, so on the day a rule is approved there may be code
+that does not meet it: a feature not yet written, or code written before the rule.
+The review names that code in the proposal's pull request, for the person approving
+it, and refuses nothing for it. The design carries no line saying that a rule is not
+built yet. Until 2026-12-01 such code refused the proposal unless a row of *What no
+machine proves yet* owned up to it, and the row became false when the code merged; it
+could not be deleted with the code (INV-039), so each change to the design took a
+third pull request that decided nothing.
+
 #### Alternatives rejected
 
+- **A row in the design for each rule approved and not yet built.** It was the rule
+  until 2026-12-01. The row says nothing the proposal's pull request does not, and
+  removing it is a third pull request for a person to approve.
+- **Let a change to code delete such a row.** It is an exception to the rule that a
+  change alters the design or the code and never both, and every exception to that
+  rule is a way for code to edit what it is held to.
 - **Amend the rule and the code in one change.** It was the rule until now. Whoever
   wants the code through is the one editing the rule, and the edit is one line among
   many.
