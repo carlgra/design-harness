@@ -59,10 +59,17 @@ cited and defined nowhere, is refused. Another document's id is written as its n
 slash and the id, nothing between: `billing/ADR-0007`. Another repository's id is not
 looked up. A bare id, or one after a name and a space, is this document's own.
 
-**`notes:`** lists the sections a change note carries and `from:`, the day they are
-asked from (INV-004). A note's date is the `YYYY-MM-DD` its file name opens with. A
-section is a heading of any level whose title begins with the section's name, case and a
-leading "The" aside.
+**A change is the design's or the code's** (design-harness/INV-039). The checker
+compares the design and each spine with the default branch, leaving out the lists that
+account for the code, `files:` and `tests:`. Where what remains differs and the change
+also alters a file the design accounts for, it refuses, and says to propose the change
+to the design on its own. It is compared as a list of known breaches is (INV-025):
+with the commit the branch left the default branch at, or `HARNESS_BASE`.
+
+**`notes:`** is read only in the contracts repository under a root, where `from:` is
+the day its notes are held to listing who serves each definition (roots/ADR-0010).
+Elsewhere no note is read, and a repository that still has `design/changes/` is told
+it may remove it (ADR-0008).
 
 **`rules:`** gives a rule a check (ADR-0015, INV-023). An entry names the `id:` of the
 rule and one of four kinds: `forbid:`, a regular expression no line may match;
@@ -88,10 +95,10 @@ says the size of the design and of the largest spine on every run, and counts ea
 
 - **INV-002** — A test the design names exists, as a whole word, in a test file the
   design accounts for. *(`test: TestANamedTestMustExist`)*
-- **INV-004** — A change note dated from the frontmatter's `notes: from:` carries every
-  section the frontmatter asks of a note, each with something under it; a note dated before
-  is never reread. *(`test: TestADesignNoteCarriesItsParts`,
-  `test: TestADesignSaysWhatItsNotesCarry`)*
+- **INV-004** — The checker reads no note of a change: nothing under `design/changes/`
+  is held to a form, and nothing in one changes what the checker refuses. A repository
+  that still keeps them is told they are not read. *(`test:
+  TestNotesAreNoLongerReadAndTheCheckerSaysSo`)*
 - **INV-010** — A design that still says `TODO(design)` is reported as unfinished on
   every run of the checker, and is not refused for it. *(`test:
   TestAnUnfinishedDesignIsSaidToBeUnfinished`)*
@@ -149,23 +156,22 @@ that due. None is accepted as final.
 
 ## Decisions
 
-### ADR-0008 — A change starts with a note in four parts, from a date
+### ADR-0008 — Nothing is written into the repository to describe a change
 
-A change to code starts with `design/changes/<date>-<slug>.md`: the problem, the plan,
-the alternatives rejected, the files. The checker requires each section of every note
-dated from the frontmatter's `notes: from:`, with something under it. A repository asks more
-of its notes by listing more sections in its frontmatter.
-
-The note is where the alternatives are written while someone still remembers them. The
-date is there because a rule binds what is written after it exists: rereading old notes
-against new rules turns every new rule into an afternoon of editing history.
+Until 2026-12-01 a change to code started with a note under `design/changes/`, in four
+parts, and the checker held each note to them. It is withdrawn
+(design-harness/ADR-0019). The design is the record of what is decided, each decision
+with its reason and what was rejected; why a change was made is in its pull request and
+its commit message, which git keeps. The checker reads no note, and tells a repository
+that still has them that it may remove them.
 
 #### Alternatives rejected
 
-- **Put the reasoning in the pull request.** It stays on the server, outside the
-  repository, and is not there for the next session to read.
-- **Require a new decision for every change.** Most changes are within the decisions in
-  force; a record for each buries the ones that decide something.
+- **Keep the notes for changes to the design only.** The decision in the design already
+  says why, and the pull request that proposed it says the rest. A second copy beside
+  the code is one more thing to keep true.
+- **Put the reasoning in the pull request** was rejected when notes were adopted,
+  because it stays on the server. The commit message does not: it is in every clone.
 
 ### ADR-0015 — A rule a person states may carry a check, adopted with its breaches known
 

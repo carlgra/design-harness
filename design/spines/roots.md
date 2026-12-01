@@ -125,8 +125,7 @@ so one repository never goes red for the wording of another's note.
   TestACitationOfTheRootLandsInTheRootsDesign`)*
 - **INV-016** — A repository adopted under a root has no harness of its own and points
   at the root's by relative path, unless it was adopted with `--standalone`; either
-  way the rules it takes from the root's frontmatter, the commit convention and the sections
-  of a note, are written into its own, and no rule is read from the root's frontmatter when
+  way the rule it takes from the root's frontmatter, the commit convention, is written into its own, and no rule is read from the root's frontmatter when
   it is checked. What is read from the root then is its map, to find which repository
   is which, and its design, to follow a citation. *(`test:
   TestARepositoryUnderARootUsesTheRootsHarnessAndRules`, `test:
@@ -171,8 +170,7 @@ A root is a repository whose design lists the repositories nested under it. A ne
 repository has its own design, its own history and its own remote, and no harness: it
 runs the root's by relative path. What the root decided binds every repository under it
 and is cited there by the root's name and the id; a nested design records only what is
-its own. A rule the root's frontmatter sets for all of them, the commit convention and the
-sections of a note, is written into a nested repository's own frontmatter when it adopts the
+its own. A rule the root's frontmatter sets for all of them, the commit convention, is written into a nested repository's own frontmatter when it adopts the
 method, and from then on is read from there. The root pins no commit of any nested
 repository: its map says which exist and where they come from, and `sync` clones them.
 

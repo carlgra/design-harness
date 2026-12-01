@@ -20,14 +20,14 @@ The review of each change against the design, by a model, and what keeps it hone
 - `cmd/review` reads one change against the design. `safe-push` runs it after the
   checker, on every push. One session is handed the design, the spine of each area the
   change touches and no other, the rules a check already holds (to leave alone), and
-  the change: its commits, its note, its files and its diff, a file at a time up to a
+  the change: its commits, its files and its diff, a file at a time up to a
   limit past which the files are named for the session to read. The session may read
   the repository and write nothing. It answers in a fixed form, `BREACH <id>
   <file>:<line> — why`, with `UNSTATED` for something the change decides that the
   design does not say and `UNSURE` for what it could not tell, both advice. The
   command decides the verdict: a breach counts only if its id is one the design or a
-  handed spine defines and its file is one the change touches; one the change's note
-  lists under `Overruled`, with a reason, is said and stands; a reply that ends in no
+  handed spine defines and its file is one the change touches; nothing the author
+  writes lets a finding stand (design-harness/ADR-0019); a reply that ends in no
   verdict reviewed nothing and is not a pass. It exits 1 on a refusal and 2 where no
   review could be made, and `safe-push` pushes on neither. The design's `review:` says
   `required` (the default), `advice` or `off`. `-last <n>` reviews each of the last n changes
@@ -36,10 +36,12 @@ The review of each change against the design, by a model, and what keeps it hone
   keeps nothing and refuses nothing. `-commit <rev>` reviews one past change
   in a checkout of its own, which is how the review is tried against history. The
   review goes into the pull request's body, or as a comment on one already open.
-  A change to the design or a spine is reviewed like any other, with or without code:
-  the design's own diff is handed over first, and the session reports each rule the
-  change removes, narrows or excepts as `WEAKENED <id> <design file>:<line>`. That
-  refuses the change unless a note of the change names the rule. The review ends with
+  A change to the design or a spine, which alters no code (design-harness/INV-039), is
+  reviewed too: the design's own diff is handed over, and the session reports each rule
+  the change removes, narrows or excepts as `WEAKENED <id> <design file>:<line>`, and as
+  a `BREACH` any code that already breaks a rule the change adds or tightens. A rule
+  weakened refuses nothing: it is a proposal, and the review puts it first in the pull
+  request for the person who approves it. The review ends with
   its record, a line in a comment of the Markdown: the commit reviewed, the verdict,
   the model, and whether the session was run by `claude` or by something put in its
   place (`-claude`, `HARNESS_CLAUDE`). `review -recorded <commit>` runs no session: it
@@ -56,11 +58,12 @@ The review of each change against the design, by a model, and what keeps it hone
   opens the pull request by hand. Each answer is also
   kept in git's own directory by the tree that was read, and a pass of a tree that
   was refused before says so in the pull request. What whoever merges must see is put
-  first in the review: a stand-in, findings overruled, rules weakened, an earlier
-  refusal. The checker counts the findings overruled across all notes.
+  first in the review: a stand-in, rules the change proposes to weaken, an earlier
+  refusal.
   How often the review is wrong is measured on kept cases. `harness/review/cases/`
   holds a small repository, `base/`, with a design and a spine, and one directory to a
-  case: the files its change writes, and `expect`, `REFUSE <rule>` or `PASS`. The cases
+  case: the files its change writes, and `expect`, `REFUSE <rule>`, `WEAKENED <rule>` or
+  `PASS`. The cases
   come in pairs, a change planted to break a rule and a clean one beside it in the
   same file. `review -cases` builds each as a real change in a repository of its own,
   asks the review of it `-runs` times (three by default), and writes to
@@ -81,10 +84,11 @@ The review of each change against the design, by a model, and what keeps it hone
   anything else, and code that was refused before it passed unchanged, are said at the
   top of the review. *(`test: TestAPullRequestIsReviewedOnlyWhereItRecordsAReviewOfItsHead`,
   `test: TestCodeRefusedAndThenPassedUnchangedSaysSo`, `test: TestTheReviewIsNotGoneAround`)*
-- **INV-034** — A change to the design is reviewed as a change to code is, and a rule
-  is weakened only on the record: a change that removes, narrows or excepts a rule is
-  refused unless its note names the rule.
-  *(`test: TestARuleWeakenedRefusesUnlessTheChangesNoteNamesIt`)*
+- **INV-034** — A change to the design is reviewed, and a rule is never weakened
+  unseen: each rule a change removes, narrows or excepts is said first in the pull
+  request, for the person who approves it. The review refuses nothing for it, and reads
+  nothing the author wrote about it.
+  *(`test: TestARuleWeakenedIsPutBeforeAPersonAndRefusesNothing`)*
 - **INV-037** — The review's prompt and model are not changed without the review being
   tried again: the results kept of its cases are of the prompt, the settings and the
   cases as they stand. *(`test: TestTheKeptCasesWereTriedOnThisPromptAndModel`,

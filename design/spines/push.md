@@ -41,8 +41,10 @@ The one door to the default branch: safe-push, the hooks, branch names, subjects
   stray one: new work on it is moved. Where stray work cannot be given a name the
   design's pattern accepts, it refuses before anything is moved.
 
-- The hooks: `pre-push` refuses a push to `main` and runs the checker, `commit-msg` runs
-  `cmd/subject`, and `install` points `core.hooksPath` at them (ADR-0006).
+- The hooks: `pre-commit` runs the checker without the repository's own gate and
+  refuses the commit where it fails (design-harness/INV-040), `pre-push` refuses a push
+  to `main` and runs the checker, `commit-msg` runs `cmd/subject`, and `install` points
+  `core.hooksPath` at them (ADR-0006).
 
 - `cmd/subject` says whether a subject is a Conventional Commit. The frontmatter key
   `commits:` has one value, `conventional`; without it nothing is checked (INV-013).
@@ -109,7 +111,7 @@ is not a change branch, moving work found on one to a branch of its own; runs th
 checker, and with it the repository's gate, as CI will; and opens the pull request. A
 change branch is named `feat/` or `fix/`, unless the design's frontmatter gives a
 pattern under `branches:`, and then it is a name that matches the pattern. The `pre-push` hook refuses a push to `main` however it is issued and runs the
-checker. A person merges. `hooks/install` refuses to replace hooks a repository already
+checker, and the `pre-commit` hook runs the checker at every commit. A person merges. `hooks/install` refuses to replace hooks a repository already
 uses, and says how to call these from them.
 
 One door because an agent that is told "never push to main" forgets, and one that can
