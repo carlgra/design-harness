@@ -34,7 +34,11 @@ The one door to the default branch: safe-push, the hooks, branch names, subjects
 - `harness/safe-push` is the one way a branch is pushed (ADR-0006). Run with no option
   it pushes the current branch and opens the pull request; `--no-pr` pushes only,
   `--draft` opens a draft, and `--tag NAME...` tags the default branch's tip as merged
-  and pushes the tags. `--into BRANCH` names the branch the change is headed for, where
+  and pushes the tags. `--check` runs every step that can refuse, the checker, the
+  cold read of a changed design, the review, the title and the server's protection,
+  and then pushes nothing and opens nothing: it is how an author, or an agent, learns
+  whether a change would pass before handing it over. It moves no work between
+  branches, and says where it would have. `--into BRANCH` names the branch the change is headed for, where
   that is not the default branch; it is one the design protects (INV-041). Before it
   pushes it requires a clean tree and a branch that merges cleanly into the branch it
   is headed for, runs the checker, has each design
