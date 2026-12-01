@@ -48,6 +48,20 @@ func changedSince(root, commit string) []string {
 	return out
 }
 
+// knowsDefault reports whether this clone has the default branch as the
+// remote gave it, or the ref HARNESS_BASE names.
+func knowsDefault(root string) bool {
+	for _, ref := range []string{os.Getenv("HARNESS_BASE"), "refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master"} {
+		if ref == "" {
+			continue
+		}
+		if exec.Command("git", "-C", root, "rev-parse", "--verify", "--quiet", ref+"^{commit}").Run() == nil {
+			return true
+		}
+	}
+	return false
+}
+
 // changedDesign reports whether the working tree's design differs from the
 // last commit's, or the last commit altered it: all that can be told of a
 // change in a clone without the commit it branched from.
@@ -72,10 +86,12 @@ func changedDesign(root string) bool {
 func checkSeparate(repo *design.Repo, res *Result) {
 	base := baseOf(repo.Root)
 	if base == "" {
-		// Where there is somewhere this is pushed to and the commit it
-		// branched from is not in this clone, what was approved cannot be
-		// read, and that is refused, not passed.
-		if hasRemote(repo.Root) && changedDesign(repo.Root) {
+		// Where this clone knows the default branch and not the commit
+		// this change branched from, as a clone of one commit's depth does,
+		// what was approved cannot be read, and that is refused, not
+		// passed. A repository that knows no default branch at all has
+		// nothing approved yet: it is new, or the method is being adopted.
+		if knowsDefault(repo.Root) && changedDesign(repo.Root) {
 			res.fail("the design cannot be compared with the default branch: the commit this change branched from is not in this clone, so a change to the design beside code would go unseen. Fetch the whole history (in CI, a checkout with fetch-depth: 0), or set HARNESS_BASE to the default branch")
 		}
 		return

@@ -485,12 +485,22 @@ func TestAChangeAltersTheDesignOrTheCodeAndNeverBoth(t *testing.T) {
 	}
 	// Where the default branch cannot be read and there is somewhere this is
 	// pushed to, a changed design is refused, not passed unseen.
-	git("remote", "add", "origin", "https://example.invalid/shop.git")
-	t.Setenv("HARNESS_BASE", "no-such-ref")
+	// Where the default branch is known and shares no history with this
+	// change, as in a clone of one commit's depth, a changed design is
+	// refused, not passed unseen. Where no default branch is known at all
+	// there is nothing approved yet, and nothing to refuse.
+	git("checkout", "-q", "--orphan", "elsewhere")
+	git("commit", "-q", "--allow-empty", "-m", "another history")
+	git("checkout", "-q", "-f", "feat/x")
+	write("design/DESIGN.md", strings.Replace(head, "review: required", "review: advice", 1))
+	t.Setenv("HARNESS_BASE", "elsewhere")
 	if res := check(); !strings.Contains(failures(res), "the design cannot be compared with the default branch") {
 		t.Fatalf("a design that could not be compared was passed:\n%s", failures(res))
 	}
-	git("remote", "remove", "origin")
+	t.Setenv("HARNESS_BASE", "no-such-ref")
+	if res := check(); strings.Contains(failures(res), "cannot be compared") {
+		t.Fatalf("a repository that knows no default branch was refused:\n%s", failures(res))
+	}
 	t.Setenv("HARNESS_BASE", "main")
 	// A file the design does not account for is not code it governs.
 	write("design/DESIGN.md", loosened)
