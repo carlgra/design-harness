@@ -47,7 +47,7 @@ var existing = map[string]string{
 	"design/old-notes.md":        "# Notes from before\n",
 }
 
-const template = "---\nfiles:\n{{FILES}}\ntests: []\n{{VALIDATE}}\n{{COMMITS}}\n{{NOTES}}\n{{REPOS}}\n---\n\n# {{NAME}}\n\n" + SkeletonMark + "\n\n## Scope\n\n{{PARENT}}\n\nTODO(design)\n"
+const template = "---\nfiles:\n{{FILES}}\ntests: []\n{{VALIDATE}}\n{{COMMITS}}\n{{REPOS}}\n---\n\n# {{NAME}}\n\n" + SkeletonMark + "\n\n## Scope\n\n{{PARENT}}\n\nTODO(design)\n"
 
 // The survey reports what is there and decides nothing: every file falls
 // under a glob it proposes, the tests it lists are ones that exist, the gate
@@ -304,16 +304,10 @@ func TestANestedRepositoryTakesItsRulesFromTheRoot(t *testing.T) {
 		t.Errorf("a drafting session was not handed the root's design (%v)", err)
 	}
 
-	// No repository is given a note to keep but the contracts repository,
-	// whose notes list who serves each new definition, from a date.
-	if strings.Contains(doc, "notes:") || s.IsContracts() || s.Contracts() == nil || s.Contracts().Path != "contracts" {
-		t.Errorf("a service was taken for the contracts repository, or was not told where it is:\n%s", doc)
-	}
-	asContracts := *parent
-	asContracts.Path = "contracts"
-	c := survey(repo, &asContracts, nil, "2026-01-02")
-	if !c.IsContracts() || c.Contracts() != nil || !strings.Contains(c.Skeleton(template), "notes:\n  from: 2026-01-02\n") {
-		t.Errorf("the contracts repository's design does not say from when its notes are held")
+	// No repository is given a note to keep, and none is told anything of
+	// interface definitions: how parts talk is a rule of a project's own.
+	if strings.Contains(doc, "notes:") || strings.Contains(doc, "serves:") {
+		t.Errorf("a skeleton was given rules for notes or for interface definitions:\n%s", doc)
 	}
 
 	alone := survey(repo, nil, nil, "2026-01-02")

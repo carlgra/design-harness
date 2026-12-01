@@ -156,9 +156,6 @@ func main() {
 		if parent != nil {
 			fmt.Printf("root=%s\npath=%s\n", parent.Name, parent.Path)
 		}
-		if c := s.Contracts(); c != nil {
-			fmt.Printf("contracts_path=%s\ncontracts_remote=%s\n", strings.Trim(c.Path, "/"), c.Remote)
-		}
 
 	case "prompt":
 		p, err := prompt(harness, root, s, string(template))

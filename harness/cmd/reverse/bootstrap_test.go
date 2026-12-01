@@ -200,7 +200,7 @@ func TestARepositoryUnderARootUsesTheRootsHarnessAndRules(t *testing.T) {
 	rootDoc := filepath.Join(root, "design", "DESIGN.md")
 	b, _ := os.ReadFile(rootDoc)
 	withConvention := strings.Replace(string(b), "# commits: conventional", "commits: conventional", 1)
-	// The root's map: a contracts repository, and the service about to be adopted.
+	// The root's map: another repository, and the service about to be adopted.
 	theMap := "repos:\n  - path: contracts\n    kind: contracts\n    remote: git@github.com:acme/contracts.git\n  - path: services/billing\n    kind: service\n"
 	write(rootDoc, strings.Replace(withConvention, "\n---\n\n# ", "\n"+theMap+"---\n\n# ", 1))
 	write(filepath.Join(root, "contracts", "README.md"), "# contracts\n")
@@ -249,7 +249,7 @@ func TestARepositoryUnderARootUsesTheRootsHarnessAndRules(t *testing.T) {
 		t.Errorf("the skeleton accounts for a harness the repository does not have:\n%s", doc)
 	}
 	ci := read(".github/workflows/harness.yml")
-	for _, want := range []string{"repository: acme/project", "path: services/billing", "go -C ../../harness run ./cmd/check", "repository: acme/contracts", "path: contracts\n", "fetch-depth: 0"} {
+	for _, want := range []string{"repository: acme/project", "path: services/billing", "go -C ../../harness run ./cmd/check", "fetch-depth: 0"} {
 		if !strings.Contains(ci, want) {
 			t.Errorf("the CI workflow does not say %q:\n%s", want, ci)
 		}

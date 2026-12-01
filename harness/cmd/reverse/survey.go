@@ -506,12 +506,6 @@ func (s Survey) Skeleton(template string) string {
 	if s.AsksConventional() {
 		commits = "commits: conventional"
 	}
-	// Only the contracts repository under a root keeps notes: each lists
-	// who serves a new definition, from the day the rule begins.
-	notes := ""
-	if s.IsContracts() {
-		notes = "# The notes under design/changes/ that list who serves each new definition\n# are held to that from this day.\nnotes:\n  from: " + s.Date + "\n"
-	}
 	parent := ""
 	if p := s.Parent; p != nil {
 		if p.Design.Commits != "" {
@@ -534,7 +528,6 @@ func (s Survey) Skeleton(template string) string {
 		}
 	}
 	template = strings.ReplaceAll(template, "{{REPOS}}\n", repos.String())
-	template = strings.ReplaceAll(template, "{{NOTES}}\n", notes)
 	template = strings.ReplaceAll(template, "{{PARENT}}\n\n", parent)
 	return strings.NewReplacer(
 		"{{NAME}}", s.Name,
@@ -543,34 +536,6 @@ func (s Survey) Skeleton(template string) string {
 		"{{VALIDATE}}", validate,
 		"{{COMMITS}}", commits,
 	).Replace(template)
-}
-
-// IsContracts reports whether this is the contracts repository, the one
-// whose notes list who serves each new definition: by the kind the root's map
-// gives it, or, while the map does not list it, by its name.
-func (s Survey) IsContracts() bool {
-	if s.Parent == nil {
-		return false
-	}
-	for _, e := range s.Parent.Design.Repos {
-		if strings.Trim(e.Path, "/") == s.Parent.Path {
-			return strings.EqualFold(e.Kind, "contracts")
-		}
-	}
-	// Not on the map yet, as when it is adopted before the root lists it:
-	// its name is the best there is, and an empty block costs nothing.
-	return kindOf(s.Parent.Path) == "contracts"
-}
-
-// Contracts is the contracts repository beside this one, as the root's map
-// lists it; nil when there is none or this is it.
-func (s Survey) Contracts() *design.RepoEntry {
-	for i, e := range s.Siblings {
-		if strings.EqualFold(e.Kind, "contracts") && e.Status != "planned" {
-			return &s.Siblings[i]
-		}
-	}
-	return nil
 }
 
 // HarnessPath is the harness as the repository reaches it: its own, or the

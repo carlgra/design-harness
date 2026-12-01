@@ -53,8 +53,6 @@ spines:
   - name: roots
     files:
       - harness/cmd/sync/**
-      - harness/cmd/check/contracts.go
-      - harness/cmd/check/contracts_test.go
 # Tests that must exist: each walks a path a fault would travel. The checker
 # proves each is there; the gate below is what runs them.
 tests:

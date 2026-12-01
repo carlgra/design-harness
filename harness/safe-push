@@ -15,6 +15,12 @@
 # letting a broken branch reach the server and fail minutes later in CI.
 #
 # Usage:  harness/safe-push            push the current branch, open a PR
+#         harness/safe-push --into release/1.2
+#                                      the change is headed for that branch,
+#                                      one the design protects, and not for
+#                                      the default branch
+#         harness/safe-push --check    run every step that can refuse, and
+#                                      push nothing: would this pass?
 #         harness/safe-push --no-pr    push only
 #         harness/safe-push --draft    open the PR as a draft
 #         harness/safe-push --tag v1.2.0 [sub/dir/v1.2.0 ...]
@@ -47,9 +53,15 @@ OPEN_PR=1
 DRAFT=""
 TAGS=""
 TAGGING=0
+INTO=""
+INTO_NEXT=0
+CHECK=0
 for arg in "$@"; do
   if [ "$TAGGING" = 1 ]; then TAGS="$TAGS $arg"; continue; fi
+  if [ "$INTO_NEXT" = 1 ]; then INTO="$arg"; INTO_NEXT=0; continue; fi
   case "$arg" in
+    --into) INTO_NEXT=1 ;;
+    --check) CHECK=1 ;;
     --no-pr) OPEN_PR=0 ;;
     --draft) DRAFT="--draft" ;;
     --tag) TAGGING=1 ;;
@@ -100,6 +112,22 @@ BRANCH=$(git rev-parse --abbrev-ref HEAD)
 [ "$BRANCH" != "HEAD" ] || die "Detached HEAD: check out a branch first."
 
 # --------------------------------------------------------------------------
+# THE BRANCH THE CHANGE IS HEADED FOR is the default branch, unless --into
+# names another: one the design lists under `protected:`, a release line for
+# instance. Everything below is judged against it, and the design the change
+# is held to is that branch's. It is named and never guessed: a branch cut
+# from a release line that was since merged forward shares history with both.
+[ "$INTO_NEXT" = 0 ] || die "--into needs a branch: safe-push --into release/1.2"
+if [ -n "$INTO" ] && [ "$INTO" != "$MAIN" ]; then
+  command -v go >/dev/null 2>&1 || die "The Go toolchain is not installed; the harness cannot run."
+  go -C "$HARNESS" run ./cmd/branch -protected "$INTO" || die "$INTO is neither the default branch nor one the design protects (protected: in design/DESIGN.md).
+A change is headed for one of those. Nothing pushed."
+  MAIN="$INTO"
+  # The checker compares with the same branch.
+  export HARNESS_BASE="origin/$MAIN"
+fi
+
+# --------------------------------------------------------------------------
 step "Branch"
 # origin's main must be current before anything is judged against it, or a
 # branch merged an hour ago still looks like live work.
@@ -135,7 +163,12 @@ if [ -z "$MIGRATE_REASON" ] && git rev-parse --verify --quiet "origin/$BRANCH" >
   fi
 fi
 
-if [ -n "$MIGRATE_REASON" ]; then
+if [ -n "$MIGRATE_REASON" ] && [ "$CHECK" = 1 ]; then
+  # A check moves nothing. It says what a push would do, and goes on to try
+  # the work where it stands.
+  echo "  $BRANCH: not suitable, $MIGRATE_REASON"
+  echo "  A push would move this work to a change branch, named $NAMED. Checking it where it is."
+elif [ -n "$MIGRATE_REASON" ]; then
   echo "  $BRANCH: not suitable, $MIGRATE_REASON"
   OLD_BRANCH="$BRANCH"
 
@@ -390,7 +423,20 @@ fi
 # nothing. It is read as whoever is logged in to gh: the server shows a
 # branch's protection to an administrator only, so anyone else is told so and
 # not refused.
-go -C "$HARNESS" run ./cmd/protection || die "Nothing pushed."
+go -C "$HARNESS" run ./cmd/protection -branch "$MAIN" || die "Nothing pushed."
+
+# --------------------------------------------------------------------------
+# --check ENDS HERE. Every step that can refuse a push has run, on exactly
+# what a push would send, and nothing has left this machine: no branch pushed,
+# no pull request opened, nothing recorded on one. It is how an author, or an
+# agent, learns whether a change would pass before handing it over.
+if [ "$CHECK" = 1 ]; then
+  step "Checked"
+  echo "  $BRANCH would be pushed: the checker, the cold read, the review, the title and"
+  echo "  the server's protection each passed. Nothing was pushed and nothing was opened."
+  [ ! -s "$KEPT" ] || echo "  The review is in $KEPT"
+  exit 0
+fi
 
 # --------------------------------------------------------------------------
 step "Push"

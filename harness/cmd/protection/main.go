@@ -37,6 +37,7 @@ func main() {
 	rootFlag := flag.String("root", "", "repository root (default: walk up from the working directory to the first directory holding design/DESIGN.md)")
 	setFlag := flag.Bool("set", false, "add what the branch's protection lacks, and change nothing else")
 	dryFlag := flag.Bool("n", false, "with -set: print what would be sent to the server, and send nothing")
+	branchFlag := flag.String("branch", "", "the branch whose protection is read (default: the remote's default branch)")
 	flag.Parse()
 	design.ForgetGitEnv()
 
@@ -54,6 +55,9 @@ func main() {
 	repo, branch, err := origin(root)
 	if err != nil {
 		fatal(err)
+	}
+	if *branchFlag != "" {
+		branch = *branchFlag
 	}
 	if _, err := exec.LookPath("gh"); err != nil {
 		fatal(errors.New("the gh command-line tool is not installed, and the server's protection is read through it"))

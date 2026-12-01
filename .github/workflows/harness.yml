@@ -43,6 +43,10 @@ jobs:
 
       - name: check
         run: go -C harness run ./cmd/check
+        env:
+          # What a pull request is compared with is the branch it is headed
+          # for, which need not be the default one (protected: in the design).
+          HARNESS_BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || '' }}
 
       # Every change is reviewed against the design before it is merged. Where
       # this repository has the secret ANTHROPIC_API_KEY, the review is made

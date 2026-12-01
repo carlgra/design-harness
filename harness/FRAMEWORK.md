@@ -118,6 +118,7 @@ validate: make test    # the repository's own gate, run after the checks pass (o
 commits: conventional  # a commit's subject is a Conventional Commit (optional)
 branches: '[A-Z]+-[0-9]+/.+'  # how a change branch is named, if not feat/ or fix/ (optional)
 protection: required   # the server's protection of main is read before every push (optional)
+protected: ['release/*']  # branches beside the default one that are merged into and never pushed to (optional)
 rules:                 # the check of a rule this document states (optional); see below
   - id: INV-002
     files: ['src/**']
@@ -291,9 +292,6 @@ that belongs in the design.
 
 `go -C harness run ./cmd/check` refuses, with a line saying what and where:
 
-0. *(under a root that keeps a contracts repository)* a new definition no note lists
-   with its server, and a definition this repository serves with no test named for it;
-   see *Several repositories under one root*;
 1. a source file under no glob in `files:`: nobody designed it;
 2. a name in `tests:` that is in no test file the design accounts for;
 3. a decision or invariant id defined twice, or cited and defined nowhere;
@@ -315,11 +313,7 @@ Then it runs `validate:`. The fix is to change the code; or, where it is the des
 is wrong, to propose a change to it on its own. The lists that account for the code,
 `files:` and `tests:`, are kept true with the code.
 
-It also says two things without refusing: how many places a design still says
-`TODO(design)`, and, under a root, that the contracts rules are off when no entry of
-the root's map has `kind: contracts` and a design has `serves:`, a note has a `servers`
-block, or a listed repository holds `.proto` files. A test that `serves:` names must
-exist either way.
+It also says, without refusing, how many places a design still says `TODO(design)`.
 
 That is all. It does not judge whether the design is good, whether a decision's reason
 holds, or whether a test proves what its name says. Those are read by a person at review,
@@ -344,6 +338,16 @@ the code to it. So a change is one of two kinds, and never both.
    checker, has the change reviewed against the design, pushes the branch and opens the
    pull request with the review in it. Never type `git push`.
 5. **A person merges.** CI ran the checker again; `main` is protected behind it.
+
+To know whether a change would pass before handing it over, `harness/safe-push --check`
+runs every step that can refuse, on what a push would send, and pushes nothing.
+
+**A change headed for another branch.** A repository that releases from more than one
+long-lived branch lists the others under `protected:`. A fix for one is pushed with
+`harness/safe-push --into release/1.2`: it is compared, reviewed and opened against
+that branch, and held to the design that branch has. The hook refuses a push straight
+to any of them. In CI, hand the checker the pull request's base as `HARNESS_BASE`; the
+workflow `bootstrap` writes does.
 
 **A change to the design** is a proposal: a rule or a decision added, changed, weakened
 or removed, an area's boundary moved, a setting in the frontmatter changed. Once a
@@ -529,14 +533,13 @@ that adopts it says what was adopted.
 ## Several repositories under one root
 
 A system is usually several repositories: each service in its own, checked out side by
-side in a project folder, with a contracts repository beside them holding the definitions
-they talk through.
+side in a project folder.
 
 ```
 project/               the root: its own repository
   design/DESIGN.md     what binds every repository, and the map of them
   harness/             the one harness
-  contracts/           its own repository: every definition the services talk through
+  contracts/           its own repository: say, the definitions the services talk through
   billing/             its own repository: a service
     design/DESIGN.md   billing's design: only what is billing's own
     CLAUDE.md          "read the root's first"; the harness is ../harness
@@ -549,13 +552,14 @@ project/               the root: its own repository
   ```yaml
   repos:
     - path: contracts
-      kind: contracts
+      kind: definitions
       remote: git@github.com:acme/contracts.git
     - path: billing
       kind: service
       remote: git@github.com:acme/billing.git
   ```
 
+  `kind:` is the root's own word for a repository; the harness gives it no meaning.
   The root's `.gitignore` ignores each of them. It pins no commit of any: the map says
   which exist and where they come from. `go -C harness run ./cmd/sync` clones what is
   missing, so a fresh machine is `git clone` of the root and one command. Where a map is
@@ -568,35 +572,34 @@ project/               the root: its own repository
   is the root's. A nested design cites it by the root's name, `project/ADR-0004`, and
   does not repeat it; the checker follows the citation and refuses one the root does not
   define. The root never cites down.
-- **An interface between repositories is defined in the contracts repository and nowhere
-  else**, where the root keeps one. A service's design says which definitions it serves
-  and which it calls.
-- **A definition names who serves it, and the server names its test.** In the contracts
-  repository, the note for a change carries a fenced `servers` block listing each RPC and
-  request field it adds, the repository that serves it and the ones that call it, or
-  `[]`:
+- **How the repositories talk to each other is a rule of the root's design**, like any
+  other. The harness has no notion of an interface, of gRPC or of a contracts
+  repository: it enforces what the design states. A project that has chosen gRPC
+  writes, in the root's design:
 
-  ````
-  ```servers
-  - name: billing.v1.CreateInvoiceRequest.currency
-    server: billing
-    callers: [ledger]
   ```
-  ````
+  - **INV-003** — All communication between repositories goes through gRPC, as defined
+    by the definitions in `contracts/`. No exceptions: no repository imports another's
+    code, reads another's database, or calls an endpoint `contracts/` does not define.
+    *(a check; the review)*
+  ```
 
-  The contracts repository's checker refuses a new definition no note lists. Once the
-  definition has merged, the checker in `billing` refuses until its frontmatter names a test
-  for it:
+  and gives it a check where one can be written, in each repository's frontmatter or
+  the root's:
 
   ```yaml
-  serves:
-    - name: billing.v1.CreateInvoiceRequest.currency
-      test: TestAnInvoiceIsIssuedInItsCurrency
+  rules:
+    - id: INV-003                      # no service imports another's code
+      files: ['billing/**']
+      forbid: 'from "(\.\./)+(ledger|orders)/'
+    - id: INV-003                      # a command of the project's own: every call is to a defined RPC
+      run: ./tools/check-rpc-calls contracts/
   ```
 
-  Only what is merged binds, so the definition and its server can be built in either
-  order: the server's test first, then the definition; or the definition as a draft
-  pull request until the server is ready. Definitions are read from `.proto` files.
+  What no pattern or command can decide, the review holds: it reads every change
+  against the rule and refuses one that breaks it. A project that chose FastAPI, or a
+  message bus, writes a different sentence and different checks. Nothing in the harness
+  changes.
 - **What the root's frontmatter asks of every repository is written into each.** A nested
   repository's `commits:` is its own line, taken from the root's when it
   adopted the method. Nothing is inherited at check time, so a design always says what
@@ -623,6 +626,8 @@ go -C harness run ./cmd/reverse draft           # draft the design from the code
 go -C harness run ./cmd/subject "fix: ..."       # is this subject a Conventional Commit
 go -C harness run ./cmd/branch feat/a-thing      # is this name a change branch's here
 harness/safe-push                                # check, push, open the pull request
+harness/safe-push --check                        # would this pass? every step that can refuse, and nothing pushed
+harness/safe-push --into release/1.2             # the change is headed for a branch the design protects
 harness/safe-push --no-pr                        # push only
 harness/safe-push --tag v1.2.0                   # tag main's tip, as merged
 harness/hooks/install                            # once per clone

@@ -4,7 +4,8 @@
 # Runs on EVERY push, including one typed by hand or issued by an agent that
 # did not know about harness/safe-push. Two things, and only two:
 #
-#   1. refuse any push to main; nothing reaches it except through a PR
+#   1. refuse any push to main, or to a branch the design protects; nothing
+#      reaches one except through a PR
 #   2. refuse the push unless the checker passes
 #
 # It does not create issues or PRs: a hook that reaches out to a server on
@@ -19,16 +20,28 @@ export GOWORK=off
 root="$(git rev-parse --show-toplevel)"
 harness="$(cd "$(dirname "$0")/.." && pwd)"
 
-to_main=0
+# The default branch, and every branch the design lists under `protected:`,
+# is merged into and never pushed to.
+default="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')"
+refused=""
 while read -r _local_ref _local_sha remote_ref _remote_sha; do
-  case "$remote_ref" in
-    refs/heads/main|refs/heads/master) to_main=1 ;;
+  name="${remote_ref#refs/heads/}"
+  [ "$name" != "$remote_ref" ] || continue
+  case "$name" in
+    main|master) refused="$name" ;;
+    *)
+      if [ -n "$default" ] && [ "$name" = "$default" ]; then
+        refused="$name"
+      elif [ -f "$root/design/DESIGN.md" ] && command -v go >/dev/null 2>&1 \
+        && go -C "$harness" run ./cmd/branch -root "$root" -protected "$name" 2>/dev/null; then
+        refused="$name"
+      fi ;;
   esac
 done
 
-if [ "$to_main" -eq 1 ]; then
-  echo "pre-push: refusing to push to main." >&2
-  echo "          Nothing reaches main except through a pull request." >&2
+if [ -n "$refused" ]; then
+  echo "pre-push: refusing to push to $refused." >&2
+  echo "          Nothing reaches it except through a pull request." >&2
   echo "          Push a branch with harness/safe-push instead." >&2
   exit 1
 fi

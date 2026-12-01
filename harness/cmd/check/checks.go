@@ -82,7 +82,7 @@ func (r *Result) report(w io.Writer, repo *design.Repo) {
 		fmt.Fprintf(w, "harness: %s\n", n)
 	}
 	if r.failed() {
-		fmt.Fprintln(w, "harness: FAILED. Two fixes: amend the design, or change the code.")
+		fmt.Fprintln(w, "harness: FAILED. Change the code; or, where it is the design that is wrong, propose a change to it on its own.")
 	} else {
 		fmt.Fprintln(w, "harness: OK")
 	}
@@ -106,20 +106,19 @@ func runChecksOn(repo *design.Repo, today time.Time) *Result {
 	checkTests(repo, res)
 	checkMap(repo, res)
 	checkIDs(repo, parent, res)
-	env := LocateEnv(parent)
-	checkContracts(repo, env, res)
-	if n := contractsOff(repo, parent, env); n != "" {
-		res.Notices = append(res.Notices, n)
-	}
 	checkRules(repo, today, res)
 	checkSizes(repo, res)
 	checkReplaced(repo, res)
 	checkHeld(repo, res)
 	checkSeparate(repo, res)
-	if env.Role != "contracts" {
-		if notes, _ := readNotes(repo.Root); len(notes) > 0 {
-			res.Notices = append(res.Notices, fmt.Sprintf("%s holds %d note(s), and notes are no longer read: the record of a change to the design is its commit message. They can be removed; git keeps them", ChangesDir, len(notes)))
-		}
+	if notes, _ := readNotes(repo.Root); len(notes) > 0 {
+		res.Notices = append(res.Notices, fmt.Sprintf("%s holds %d note(s), and notes are no longer read: the record of a change to the design is its commit message. They can be removed; git keeps them", ChangesDir, len(notes)))
+	}
+	// The harness once had rules of its own for a repository of interface
+	// definitions. How a project's parts talk is the project's to state, as
+	// a rule of its design with a check of its own.
+	if len(repo.Design.Serves) > 0 {
+		res.Notices = append(res.Notices, "serves: in "+design.DocPath+" is no longer read: the harness has no rules of its own for interface definitions. State the rule in the design, and give it a check under rules:")
 	}
 	return res
 }

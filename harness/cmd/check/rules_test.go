@@ -335,9 +335,15 @@ func TestAnInvariantIsHeldByACheckATestOrTheReviewAndNeverByNothing(t *testing.T
 // longer read, and nothing in them is.
 func TestNotesAreNoLongerReadAndTheCheckerSaysSo(t *testing.T) {
 	files := map[string]string{"src/a.ts": "x\n", "design/changes/2026-02-01-x.md": "# X\n\nNo parts at all.\n"}
-	res := runChecksOn(spined(t, "---\nfiles: [src/**]\nnotes:\n  from: 2026-01-01\n  sections: [Problem, Plan]\n---\n\n# shop\n\n- **INV-004** — Only billing writes the ledger. *(the review)*\n", nil, files), day("2026-03-01"))
+	res := runChecksOn(spined(t, "---\nfiles: [src/**]\nnotes:\n  from: 2026-01-01\n  sections: [Problem, Plan]\nserves:\n  - name: billing.v1.BillingService.Settle\n    test: TestNoSuchTest\n---\n\n# shop\n\n- **INV-004** — Only billing writes the ledger. *(the review)*\n", nil, files), day("2026-03-01"))
 	if res.failed() {
 		t.Fatalf("a note without its parts was refused, though notes are not read:\n%s", failures(res))
+	}
+	// Nor does the harness have rules of its own for interface definitions:
+	// a design that still has serves: is told it is not read, and a test it
+	// names is not looked for.
+	if said := strings.Join(res.Notices, "\n"); !strings.Contains(said, "serves: in design/DESIGN.md is no longer read") {
+		t.Fatalf("a design that still has serves: was not told it is not read: %q", said)
 	}
 	if said := strings.Join(res.Notices, "\n"); !strings.Contains(said, "design/changes holds 1 note(s), and notes are no longer read") {
 		t.Fatalf("a repository that still keeps notes was not told they are not read: %q", said)

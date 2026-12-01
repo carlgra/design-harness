@@ -36,11 +36,9 @@ decision there applies here unchanged. The method is in `{{HARNESS}}/FRAMEWORK.m
    root.
 5. **This is its own git repository. Work in it from its own root.** The harness is
    `{{HARNESS}}`, the root's: there is no copy here, and nothing committed here points
-   outside this repository except to it. If `{{PARENT}}` keeps a contracts repository, an
-   interface between repositories is defined there and nowhere else: a note there lists
-   each new RPC and request field in a `servers` block with the repository that serves
-   it, and the repository that serves one names a test for it under `serves:` in its
-   design. The checker refuses either half that is missing.
+   outside this repository except to it. How this repository may talk to
+   the others is whatever `{{PARENT}}`'s design says of it; read that rule there and
+   keep it.
 6. **Never commit on `main`, and never run `git push`.** Branch first, `feat/<what>` or
    `fix/<what>`, or as `branches:` in this design's frontmatter says where it is set, and
    push with `{{HARNESS}}/safe-push`, from here, which runs the checker and opens the
@@ -59,6 +57,8 @@ decision there applies here unchanged. The method is in `{{HARNESS}}/FRAMEWORK.m
    touches, and refuses one that breaks a rule. Change the code. Where you think the
    rule itself is wrong or is being misread, say so to the person you are working for
    and propose a change to it on its own (rule 2); never switch the review off. Push only with `safe-push`: a change pushed any other way was not reviewed.
+   Before you hand a change over, run `{{HARNESS}}/safe-push --check`: it runs everything a push
+   runs and pushes nothing, so what you hand over is known to pass.
 9. **Anything found and not finished is an issue before the conversation ends**, in the
    repository whose scope it falls in, with what was seen and what it needs.
 
