@@ -66,9 +66,7 @@ to the design on its own. It is compared as a list of known breaches is (INV-025
 with the commit the branch left the default branch at, or `HARNESS_BASE`.
 
 **`notes:`** is a key no longer read. No note is read anywhere, and a repository that
-still has `design/changes/` is told it may remove it (ADR-0008); a contracts
-repository whose notes listed who serves a definition is told they are not read, and
-that each serving repository now says so itself (roots/ADR-0010).
+still has `design/changes/` is told it may remove it (ADR-0008).
 
 **`rules:`** gives a rule a check (ADR-0015, INV-023). An entry names the `id:` of the
 rule and one of four kinds: `forbid:`, a regular expression no line may match;
@@ -212,4 +210,4 @@ no checks: a pattern nobody tried is noise, and the backtest is how one is tried
 |---|---|
 | `harness/cmd/check/held.go` | How each invariant is held, and the refusal of one held by nothing (design-harness/INV-031). |
 | `harness/internal/rules/` | A rule's check (ADR-0015): compiles the entries under `rules:`, finds breaches in a file's content or a command's output, reads and writes the lists of known breaches, and sets one against the other. The checker and the backtest both find a breach through it. |
-| `harness/cmd/check/` | The checker (design-harness/ADR-0002): `checks.go` holds files, tests, ids and the map; `notes.go` the notes; `contracts.go` a repository's role from the root's map, the `servers` block, the scan of `.proto` files, the two rules of roots/ADR-0010 and the line that says when they are off; `main.go` runs them and then `validate:`. `checks.go` also holds the areas and their spines (design-harness/ADR-0013), and `main.go` the `-for` that names the documents to read for a path. `rules.go` runs the checks of rules (ADR-0015), records known breaches for `-known`, weighs the documents, names the replaced ones still there, and writes the report for `-report`. |
+| `harness/cmd/check/` | The checker (design-harness/ADR-0002): `checks.go` holds files, tests, ids and the map; `notes.go` the notes; `main.go` runs them and then `validate:`. `checks.go` also holds the areas and their spines (design-harness/ADR-0013), and `main.go` the `-for` that names the documents to read for a path. `rules.go` runs the checks of rules (ADR-0015), records known breaches for `-known`, weighs the documents, names the replaced ones still there, and writes the report for `-report`. |
