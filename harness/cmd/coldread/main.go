@@ -3,7 +3,9 @@
 // what the repository is for and how it works. Readiness: for the change at
 // hand, say whether the design is enough to implement it in one pass.
 //
-// Run it by hand when a design changes materially; it is not a gate. Each
+// At a push, `-changed <base>` puts the comprehension question to a session
+// for each design document the change alters, and a document it cannot
+// explain refuses the push (changed.go). Asked by hand it is advice. Each
 // session is the claude command-line tool in print mode with no tools and no
 // persisted session, so that it has the design and nothing else. The model,
 // and the verdict line are in harness/coldread/coldread.yaml; the
@@ -15,8 +17,7 @@
 //	go -C harness run ./cmd/coldread -spine checkout -change "..."   # one area: the design and its spine
 //
 // It prints each verdict with the session's reasons and writes them as
-// markdown to -out, to paste into the pull request. A verdict is advice for
-// the person who merges; the person decides.
+// markdown to -out, for the pull request.
 //
 // A document that is not a design, a skeleton nobody has drafted, one that
 // accounts for no files or one without the sections that hold what governs,
@@ -57,9 +58,18 @@ func main() {
 	changeFlag := flag.String("change", "", "what the pull request does, for the readiness test")
 	changeFile := flag.String("change-file", "", "read the change from this file instead, a design note for instance")
 	outFlag := flag.String("out", "", "write the verdicts as markdown to this path, for the pull request")
-	claudeFlag := flag.String("claude", "claude", "the claude command-line tool")
+	claudeBin := "claude"
+	if b := os.Getenv("HARNESS_CLAUDE"); b != "" {
+		claudeBin = b
+	}
+	claudeFlag := flag.String("claude", claudeBin, "the claude command-line tool (default: $HARNESS_CLAUDE, or claude)")
 	onlyFlag := flag.String("only", "", "run one test only: comprehension or readiness")
 	spineFlag := flag.String("spine", "", "ask about one area: the session is handed the design and that area's spine")
+	harnessFlag := flag.String("harness", "", "the harness directory (default: found from the repository)")
+	changedFlag := flag.String("changed", "", "read each design document changed since this commit, and answer 1 where one fails: what the push runs")
+	casesFlag := flag.Bool("cases", false, "try the cold read on the kept cases under coldread/cases, and write how it did to coldread/cases.md")
+	runsFlag := flag.Int("runs", 3, "with -cases: how many times each case is asked")
+	wrongFlag := flag.String("wrong", "", "with -cases: a directory to write each wrong answer's reply to")
 	flag.Parse()
 	design.ForgetGitEnv()
 
@@ -75,11 +85,21 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	head, reading, err := handed(repo, string(main), *spineFlag)
-	if err != nil {
-		fatal(err)
+	harness := *harnessFlag
+	if harness == "" {
+		if harness, err = design.FindHarness(root); err != nil {
+			fatal(err)
+		}
 	}
-	harness, err := design.FindHarness(root)
+	if *casesFlag {
+		tryCases(harness, *runsFlag, *claudeFlag, *wrongFlag)
+		return
+	}
+	if *changedFlag != "" {
+		changed(root, repo, string(main), harness, *changedFlag, *outFlag, *claudeFlag)
+		return
+	}
+	head, reading, err := handed(repo, string(main), *spineFlag)
 	if err != nil {
 		fatal(err)
 	}
@@ -357,7 +377,7 @@ func indent(s string) string {
 func markdown(repo string, reading []string, verdicts []verdict) string {
 	b := &strings.Builder{}
 	fmt.Fprintf(b, "## Cold read: %s\n\n", repo)
-	fmt.Fprintf(b, "Sessions with no memory, each handed `%s` and one question. Advice for whoever merges, not a gate.\n\n", strings.Join(reading, "` and `"))
+	fmt.Fprintf(b, "Sessions with no memory, each handed `%s` and one question, asked by hand.\n\n", strings.Join(reading, "` and `"))
 	for _, v := range verdicts {
 		fmt.Fprintf(b, "<details>\n<summary><b>%s</b> · model %s</summary>\n\n%s\n\n</details>\n\n", headline(v), v.Model, reasons(v))
 	}

@@ -74,6 +74,25 @@ type Design struct {
 	// rule; "advice", it is said and nothing is refused; "off", no session
 	// is run. Empty is required.
 	Review string `yaml:"review"`
+	// Coldread says what becomes of the cold read of a change to this
+	// design or a spine: "required", the push is refused where a session
+	// with no memory cannot explain the repository from the changed
+	// document; "advice", it is said and nothing is refused; "off", no
+	// session is run. Empty is required.
+	Coldread string `yaml:"coldread"`
+}
+
+// ColdRead is what the design says of the cold read of a changed design:
+// required, advice or off. Anything else is taken for required, so that a
+// misspelling never switches it off.
+func (d Design) ColdRead() string {
+	switch strings.ToLower(strings.TrimSpace(d.Coldread)) {
+	case "off":
+		return "off"
+	case "advice":
+		return "advice"
+	}
+	return "required"
 }
 
 // Reviewed is what the design says of the review of a change: required,

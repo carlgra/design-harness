@@ -47,10 +47,11 @@ part you are about to change. Where the design divides the code into areas (`spi
 frontmatter), each area's own rules are in its spine, `design/spines/<area>.md`:
 `go -C harness run ./cmd/check -for <path>...` names the documents to read for the paths
 you are about to change. Read those, and not the spines of other areas. If what you need is not there, that is the first thing to
-fix. When a design change is material, `go -C harness run ./cmd/coldread -change "..."`
-asks two sessions with no memory whether the document explains the repository and whether
-the change could be built from it alone; paste what they say into the pull request. It is
-advice for whoever merges, not a gate.
+fix. Where a change alters the design or a spine, `harness/safe-push` has each altered
+document read by a session with no memory, and refuses the push where it cannot explain
+the repository from it: the document must say what it found missing. To ask before you
+push, `go -C harness run ./cmd/coldread -only comprehension`, with `-spine <area>` for
+an area.
 
 ## Setup after clone
 

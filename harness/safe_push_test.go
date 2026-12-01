@@ -85,10 +85,33 @@ func (p *project) reviewSays(reply string) {
 	if err := os.WriteFile(said, []byte(reply), 0o644); err != nil {
 		p.t.Fatal(err)
 	}
-	script := fmt.Sprintf("#!/bin/sh\ncat >/dev/null\necho run >> %q\ncat %q\n", p.reviewer+".runs", said)
+	// The same script stands in for the session that reads a changed design
+	// cold. It tells the two apart by what it is asked, and answers the cold
+	// read from a file of its own, which passes until a test says otherwise.
+	cold := p.reviewer + ".cold"
+	if _, err := os.Stat(cold); err != nil {
+		if err := os.WriteFile(cold, []byte("It is clear.\n\nVERDICT: PASS\n"), 0o644); err != nil {
+			p.t.Fatal(err)
+		}
+	}
+	script := fmt.Sprintf("#!/bin/sh\nif grep -q 'This is the comprehension test'; then echo run >> %q; cat %q; else echo run >> %q; cat %q; fi\n", p.reviewer+".coldruns", cold, p.reviewer+".runs", said)
 	if err := os.WriteFile(p.reviewer, []byte(script), 0o755); err != nil {
 		p.t.Fatal(err)
 	}
+}
+
+// coldSays sets what the session that reads a changed design cold replies.
+func (p *project) coldSays(reply string) {
+	p.t.Helper()
+	if err := os.WriteFile(p.reviewer+".cold", []byte(reply), 0o644); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+// coldreads is how many cold-read sessions have been started.
+func (p *project) coldreads() int {
+	b, _ := os.ReadFile(p.reviewer + ".coldruns")
+	return strings.Count(string(b), "run")
 }
 
 // reviews is how many sessions have been started.
@@ -572,4 +595,84 @@ func TestTheReviewIsNotGoneAround(t *testing.T) {
 	if out, err := p.push(); err != nil || !strings.Contains(out, "INV-001 is weakened, as design/changes/2026-01-02-seldom.md says") {
 		t.Fatalf("a rule weakened on the record refused the push, or was not said: %v\n%s", err, out)
 	}
+}
+
+// A design nobody can follow is not merged. A change that alters the design
+// has the altered document read by a session with no memory, and one it
+// cannot explain is not pushed. A change that leaves the design alone starts
+// no such session; where the design says the cold read is advice it is said
+// and pushed, and where it says off none is started. A text that passed is
+// not paid for twice, and one that passes after being refused says so.
+func TestAnUnclearDesignIsNotPushed(t *testing.T) {
+	const unclear = "I cannot say what the reconciler is.\n\nVERDICT: FAIL\n"
+	start := func(frontmatter string) *project {
+		p := newProject(t, "")
+		p.git("checkout", "-q", "-b", "feat/a-rule")
+		p.write("design/DESIGN.md", fmt.Sprintf(ruled, frontmatter))
+		p.git("add", "-A")
+		p.git("commit", "-q", "-m", "design: a rule")
+		return p
+	}
+
+	p := start("")
+	p.coldSays(unclear)
+	p.refused("could not explain the repository from a design document this change alters")
+	if p.coldreads() != 1 || p.reviews() != 0 {
+		t.Fatalf("an unclear design: %d cold read(s) and %d review(s), want one and none", p.coldreads(), p.reviews())
+	}
+	kept, _ := os.ReadFile(filepath.Join(p.dir, ".git", "harness-coldread.md"))
+	if !strings.Contains(string(kept), "design/DESIGN.md: FAIL") || !strings.Contains(string(kept), "the reconciler") {
+		t.Fatalf("what the cold read found was not kept for the author:\n%s", kept)
+	}
+
+	// Asked again with not a word changed, and this time it passes: said so.
+	p.coldSays("It is clear.\n\nVERDICT: PASS\n")
+	out, err := p.push()
+	if err != nil || !strings.Contains(out, "this same text was refused 1 time(s) before it passed") {
+		t.Fatalf("a design refused and then passed unchanged did not say so: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "not the claude tool") {
+		t.Fatalf("a cold read run by something else was not said to be:\n%s", out)
+	}
+	kept, _ = os.ReadFile(filepath.Join(p.dir, ".git", "harness-review.md"))
+	if !strings.Contains(string(kept), "Cold read of the changed design") || !strings.Contains(string(kept), "passed after this same text was refused 1 time(s)") {
+		t.Fatalf("the cold read is not with the review, for the pull request:\n%s", kept)
+	}
+
+	// The same text, pushed again: it passed, and it is not asked again.
+	before := p.coldreads()
+	p.write("app/main.txt", "one\ntwo\nthree\nfive\n")
+	p.git("add", "-A")
+	p.git("commit", "-q", "-m", "feat: a fifth line")
+	if out, err := p.push(); err != nil || p.coldreads() != before || !strings.Contains(out, "not asked again") {
+		t.Fatalf("a text that passed was asked about again: %v, %d session(s) more\n%s", err, p.coldreads()-before, out)
+	}
+
+	// A change that leaves the design alone starts no cold read.
+	p = newProject(t, "")
+	p.git("checkout", "-q", "-b", "feat/a-line")
+	p.write("app/main.txt", "one\ntwo\nthree\nfive\n")
+	p.git("add", "-A")
+	p.git("commit", "-q", "-m", "feat: a fifth line")
+	p.coldSays(unclear)
+	if out, err := p.push(); err != nil || p.coldreads() != 0 {
+		t.Fatalf("a change to code alone: %v, %d cold read(s), want none\n%s", err, p.coldreads(), out)
+	}
+
+	p = start("coldread: advice\n")
+	p.coldSays(unclear)
+	if out, err := p.push(); err != nil || !strings.Contains(out, "coldread: advice, so nothing is refused") {
+		t.Fatalf("with the cold read as advice: %v\n%s", err, out)
+	}
+
+	p = start("coldread: off\n")
+	p.coldSays(unclear)
+	if out, err := p.push(); err != nil || p.coldreads() != 0 {
+		t.Fatalf("with the cold read off: %v, %d session(s) started\n%s", err, p.coldreads(), out)
+	}
+
+	// A session that gives no verdict read nothing clearly, and it refuses.
+	p = start("")
+	p.coldSays("I could not finish.\n")
+	p.refused("could not explain the repository")
 }

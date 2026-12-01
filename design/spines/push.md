@@ -20,6 +20,7 @@ tests:
   - TestProtectionIsReadOnlyWhereTheDesignAsks
   - TestAPushIsRefusedWhileTheServersProtectionLacksSomething
   - TestTheReviewIsNotGoneAround
+  - TestAnUnclearDesignIsNotPushed
 ---
 
 # push
@@ -33,7 +34,8 @@ The one door to the default branch: safe-push, the hooks, branch names, subjects
   it pushes the current branch and opens the pull request; `--no-pr` pushes only,
   `--draft` opens a draft, and `--tag NAME...` tags the default branch's tip as merged
   and pushes the tags. Before it pushes it requires a clean tree and a branch that
-  merges cleanly into the remote's default branch, runs the checker, checks the title
+  merges cleanly into the remote's default branch, runs the checker, has each design
+  document the change alters read cold (coldread/ADR-0003), checks the title
   (ADR-0007) and runs `cmd/protection` (ADR-0011); any refusal pushes nothing. It pushes
   with `--force-with-lease`. A branch whose remote is already merged is treated as a
   stray one: new work on it is moved. Where stray work cannot be given a name the
@@ -96,7 +98,7 @@ that due. None is accepted as final.
 |---|---|---|---|
 | INV-011 | the server's protection is read at a push, by a repository that asks, as an administrator; switched off and merged past in the server's own pages, nothing says so until the next administrator pushes, and a repository none of whose administrators push is never read | a scheduled CI job that reads it with a token an administrator stored, and fails | the first project that asks for it |
 | INV-011 | `-set` carries back the settings of a protection that `protection.go` names; one the server adds later is dropped by it without a word | `-set` refuses a protection holding a key it does not know | the first one lost |
-| INV-011 | a ruleset's rules are read from the shape the server documents; no ruleset has been read from a live repository by a test | a test against a repository kept for it | the first project protected by a ruleset alone |
+| INV-011 | reading a branch's protection and its rulesets, and `-set`, were tried by hand against a live repository on 2026-11-30 and did what they should; no test repeats it, and the settings only an organisation's repository has (who may push, dismiss a review or bypass a pull request) have met only the stand-in server | a test against a repository kept for it, in an organisation | the server changing the shape of either, or the first organisation that adopts with such a setting |
 
 ## Decisions
 
