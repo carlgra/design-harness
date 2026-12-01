@@ -88,8 +88,11 @@ The review of each change against the design, by a model, and what keeps it hone
 - **INV-034** — A change to the design is reviewed, and a rule is never weakened
   unseen: each rule a change removes, narrows or excepts is said first in the pull
   request, for the person who approves it. The review refuses nothing for it, and reads
-  nothing the author wrote about it.
-  *(`test: TestARuleWeakenedIsPutBeforeAPersonAndRefusesNothing`)*
+  nothing the author wrote about it. Nor is a rule approved without its cost seen:
+  code that does not yet meet a rule the change adds or tightens is named there too,
+  and that refuses nothing either.
+  *(`test: TestARuleWeakenedIsPutBeforeAPersonAndRefusesNothing`, `test:
+  TestCodeThatDoesNotYetMeetANewRuleIsNamedFirstAndRefusesNothing`)*
 - **INV-037** — The review's prompt and model are not changed without the review being
   tried again: the results kept of its cases are of the prompt, the settings and the
   cases as they stand. *(`test: TestTheKeptCasesWereTriedOnThisPromptAndModel`,
