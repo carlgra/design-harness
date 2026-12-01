@@ -60,7 +60,7 @@ correct.
 
 **The contracts rules** (ADR-0010) are switched on by one thing: a map entry of kind
 `contracts`. Where no entry has the kind and the signs of a contracts repository are
-there, a `serves:` key, a register of servers or a hand-written `.proto` file, the checker
+there, a `serves:` key or a hand-written `.proto` file, the checker
 says in one line that the rules are off, and refuses nothing for it.
 
 A definition is an RPC, or a field of a top-level message whose name ends `Request`, in a
@@ -68,52 +68,45 @@ A definition is an RPC, or a field of a top-level message whose name ends `Reque
 a directory named `vendor` or `node_modules`. Its name is package, service or message, and
 RPC or field, joined by dots: `billing.v1.BillingService.CreateInvoice`,
 `billing.v1.CreateInvoiceRequest.currency`. A definition is new when the working tree has
-it and the merged state, the remote's default branch as last fetched, does not. The fields
-of a request message that is itself new are not listed one by one.
+it and the merged state, the remote's default branch as last fetched, does not.
 
-The contracts repository keeps one file, `design/servers.yaml`: a YAML list of the
-definitions it has added, each with the repository that serves it and the ones that
-call it, by their paths on the map. A change that adds a definition adds its entry in
-the same change; the file is no part of the design a person approves
-(design-harness/INV-039), since it says who serves what and decides nothing.
-
-```yaml
-- name: billing.v1.CreateInvoiceRequest.currency
-  server: billing
-  callers: [ledger]
-```
-
-A serving repository answers under `serves:` in its own frontmatter, each item a
-definition's `name:` and the `test:` that covers it:
+The definitions in the contracts repository are the list of what must be served, and
+the only one. Nothing beside them says who serves what: a repository that implements a
+service says so itself, under `serves:` in its own design. An item is a claim or a
+proof:
 
 ```yaml
 serves:
+  - name: billing.v1                                    # a claim: this repository serves the package
+  - name: billing.v1.BillingService.CreateInvoice       # a proof: the test for one definition
+    test: TestAnInvoiceIsCreated
   - name: billing.v1.CreateInvoiceRequest.currency
     test: TestAnInvoiceIsIssuedInItsCurrency
 ```
 
-In the contracts repository the checker refuses (INV-017):
+A claim names a package or a service of the definitions and has no `test:`. It takes in
+every definition whose name begins with it and a dot, so a package takes in its request
+fields and a service only its RPCs. Which repository serves a service is a decision of
+that repository's design, proposed and approved as any other
+(design-harness/ADR-0019).
 
-- a `design/servers.yaml` that cannot be read as such a list;
-- an entry with no name, no server or no caller, or whose server or caller is not on the
-  map;
-- a new definition the file does not list;
-- a remote with no default branch fetched, since a branch read against itself would pass
-  everything.
+In a repository that claims, the checker refuses (INV-018):
 
-In every other repository under the root it refuses (INV-018):
-
-- an entry naming this repository as server, whose definition has merged, with no item
-  under `serves:` that names a test;
+- a merged definition a claim takes in, with no item under `serves:` that names a test
+  for it;
 - a contracts repository that is not checked out;
 - a test `serves:` names that does not exist, which is held in every repository, under a
   root or not.
 
-A malformed file is refused wherever it is read and never taken for an empty one. Whether
-an entry's server and callers are on the map is checked in the contracts repository only,
-so one repository never goes red for the wording of another's entry. A contracts
-repository that listed its servers in notes, as every one did until 2026-12-01, is told
-so, and `check -servers` writes the file from them; the notes are then removed.
+At the root the checker refuses (INV-017) a merged definition that no repository on
+the map claims or proves, and one that two repositories claim. It reads each
+repository's design where it is checked out; where a repository on the map is not
+there, as in a CI checkout of the root alone, it says it cannot tell and refuses
+nothing.
+
+In the contracts repository itself the checker asks nothing more than of any
+repository. One that listed who serves its definitions in notes, as every one did until
+2026-12-01, is told those are no longer read.
 
 ## What must always hold
 
@@ -132,20 +125,21 @@ so, and `check -servers` writes the file from them; the notes are then removed.
   TestARepositoryUnderARootUsesTheRootsHarnessAndRules`, `test:
   TestANestedRepositoryTakesItsRulesFromTheRoot`, `test:
   TestARootsSkeletonCarriesTheMap`)*
-- **INV-017** — In a contracts repository, every RPC and every field added to an
-  existing request message is listed in `design/servers.yaml` with the repository that
-  serves it and at least one that calls it, each on the root's map. *(`test:
-  TestANewDefinitionIsListedWithItsServer`, `test:
-  TestTheRegisterOfServersIsOneFile`, `test:
+- **INV-017** — The definitions in the contracts repository are the one list of what is
+  served: no second list of them is kept anywhere. Every RPC and every field of a
+  request message that has merged there is claimed by exactly one repository on the
+  root's map, in that repository's own design; the root's checker refuses one nobody
+  claims, or two claim, where it can read every repository. *(`test:
+  TestADefinitionIsServedByExactlyOneRepository`, `test:
   TestTheProtoScanFindsRPCsAndRequestFields`)*
-- **INV-018** — A repository the contracts repository names as serving a definition
-  names, under `serves:`, a test that exists for it. A name binds from the moment a
-  merged definition declares it, and not before. A contracts repository that cannot be
+- **INV-018** — A repository that claims a package or a service of the definitions
+  names, under `serves:`, a test that exists for every merged definition the claim
+  takes in. A definition binds from the moment it merges, and not before. A contracts repository that cannot be
   read is a refusal. A test `serves:` names exists in every repository, whether or not
   a contracts repository is found; and where the map gives no repository the kind
   while the signs of one are there, the checker says the rules are off.
-  *(`test: TestAListedDefinitionIsRefusedUntilItsServerNamesATest`,
-  `test: TestAPlannedEntryBindsNoServerUntilItsDefinitionMerges`, `test:
+  *(`test: TestAClaimedDefinitionIsRefusedUntilItsServerNamesATest`,
+  `test: TestADefinitionBindsNoServerUntilItMerges`, `test:
   TestARepositorysRoleIsReadFromTheRootsMap`, `test:
   TestATestServesNamesExistsWhateverTheMapSays`, `test:
   TestTheContractsRulesSayWhenTheyAreOff`)*
@@ -157,8 +151,10 @@ that due. None is accepted as final.
 
 | Gap | Today | Destination | Trigger |
 |---|---|---|---|
-| INV-017 | definitions are read from protobuf only; a contracts repository in another format, OpenAPI or JSON Schema, has its register held to its form and nothing scanned | a scan per format, behind the same two rules | the first project whose contracts are not protobuf |
+| INV-017 | definitions are read from protobuf only; a contracts repository in another format, OpenAPI or JSON Schema, has nothing scanned, so nothing in it is held to being served | a scan per format, behind the same two rules | the first project whose contracts are not protobuf |
 | INV-017 | a contracts repository whose default branch is neither `main` nor `master`, checked out without `origin/HEAD`, as a CI checkout is, is refused until a step sets it | the workflow template sets it after checkout | the first such repository |
+| INV-017 | that every definition is claimed is read at the root, from the designs of the repositories checked out under it; a CI checkout of the root alone has none of them, so there it says it cannot tell | the root's workflow checking out every repository on the map, which is its implementer's to wire | a definition merged that nobody served |
+| INV-017 | who calls a definition is recorded nowhere: a definition nobody calls is not told from one in use | none planned: callers are found by searching the code | a definition removed that something still called |
 | INV-018 | the test a server names is proved to exist, not to exercise the definition | none a machine can give: it is read at review | not due |
 | INV-016 | a nested repository's CI needs a secret that can read a private root, set by hand | none: it is a setting on the server | not due |
 
@@ -205,11 +201,10 @@ design.
 ### ADR-0010 — A definition names the repository that serves it, and the server names its test
 
 Where a root keeps a contracts repository, a new RPC or request field is not finished
-when its definition merges. The change that adds it lists, in the contracts
-repository's `design/servers.yaml`, the repository that serves it and the ones that
-call it, and from the moment the definition is merged the serving
+when its definition merges. The repository that serves it has claimed its package or
+its service in its own design, and from the moment the definition is merged the serving
 repository's checker refuses until its design names a test for it. The two halves are
-checked where each is owned: the listing in the contracts repository, the test in the
+checked where each can be seen: that somebody serves it at the root, the test in the
 server.
 
 The fault this exists for is a definition that merges, is generated into every
@@ -219,17 +214,22 @@ wrong. A request field is held to this and a response field is not, because a se
 that ignores a request field changes what a caller asked for, while a response field
 nobody fills is visible to the first caller that reads it.
 
-The list was a block in a note of each change until 2026-12-01. Notes are withdrawn
-(check/ADR-0008), and a list spread over a file per change could not be read without
-searching all of them. It is one file, current state, edited with the definition.
+Until 2026-12-01 who serves a definition was listed in the contracts repository, in a
+block in a note of each change. Notes are withdrawn (check/ADR-0008), and the list was
+a second account of the definitions that had to be kept in step with them by hand. The
+owner, on 2026-12-01: "I dont want a list of services that is maintained separately".
+The definitions are the list. Who serves one is said once, by the repository that
+does, as a claim on a package or a service: a new RPC in a claimed service is that
+repository's to serve the moment it merges, with nothing more to write anywhere but
+its test.
 
-What is merged binds, and nothing else: an entry with no definition is a
+What is merged binds, and nothing else: a claim with no definition under it is a
 design, and a branch of the contracts repository is a proposal. So a server is never
 held to something that may not land, and a definition and its server can be built in
 either order.
 
 The rules bind where the root's map names a contracts repository, and the map can fail
-to: the kind is a word a person types. A project with definitions, a register of servers and
+to: the kind is a word a person types. A project with definitions and
 `serves:` in its designs, whose map calls that repository something else, has every
 rule off and a checker that passes. So the checker says when the rules are off and the
 signs of a contracts repository are there. It says it in a line and refuses nothing,
@@ -243,9 +243,13 @@ part needs no map at all and is held everywhere: a test `serves:` names exists.
   with the definition and the server, changed in a third pull request.
 - **An annotation in the definition itself**, an option naming the server. It ties the
   check to one format and puts a deployment fact into an interface.
-- **Keep the list in a note of each change.** It was so until now: a file per change,
-  and no one place that says who serves a definition.
-- **Bind the server from the entry alone**, before the definition merges. A server would
+- **A list in the contracts repository of who serves each definition**, in a note of
+  each change or in one file. It was so until now. It is a second copy of what the
+  definitions already say, maintained by hand, and it is wrong the day someone forgets
+  it.
+- **Have each definition name its server and its callers.** Callers change with every
+  repository that starts to use a definition, and nothing kept that list true.
+- **Bind the server from a claim alone**, before the definition merges. A server would
   be refused for a field that does not exist yet and might never.
 - **Refuse when the signs are there and the map gives no repository the kind.** A
   root that keeps `.proto` files for something other than its services' interfaces

@@ -325,7 +325,7 @@ that due. None is accepted as final.
 | ADR-0017: how often the review is wrong | Measured on the kept cases, whose results are in `harness/review/cases.md`: small changes, a breach seen only through a file the change does not touch, a change across three places and two spines, and a change of over 500 files. `review -last N` replays it over a repository's own history. Not measured: a real repository's largest changes, a design with dozens of spines, any model but the configured one | A case added each time the review misses a breach or cries one in use | The first breach merged that the review passed |
 | ADR-0019: a person approved it | The harness makes a change to the design a pull request of its own and says first what it weakens. Whether a person read and approved it is the server's to hold: a required approval, or a rule that names who must approve a change under `design/`. The harness does not read that setting, and an agent with the right to merge could merge its own proposal | `protection` reading that the default branch requires an approval, and that `design/` has an owner where the server has such a rule | The first design change merged that no person approved |
 | ADR-0019: a wrong finding | Where the review wrongly says code breaks a rule, the author cannot let it stand. The ways on are to ask again, which the pull request then says; to make the rule say what it means, by a proposal; or `review: advice` | How often it happens, counted from the refusals a repository keeps | A change held up by a finding that a person judged wrong |
-| push/INV-041, roots/INV-017: approved before built | Proposed and approved as a change to the design alone, so the code does not do them yet: `safe-push` has no `--check` and, with the hook, knows only the default branch, and a contracts repository still lists who serves a definition in notes | The change to the code that follows this one, with the tests the invariants name | This design merged |
+| push/INV-041, roots/INV-017: approved before built | Proposed and approved as a change to the design alone, so the code does not do them yet: `safe-push` has no `--check` and, with the hook, knows only the default branch, and who serves a definition is still read from notes in the contracts repository | The change to the code that follows this one, with the tests the invariants name | This design merged |
 | INV-040 | The hooks are installed by `harness/hooks/install`, once in each clone; a clone where nobody ran it commits unchecked, and the push and CI are what catch it | none the harness can give: git does not carry hooks with a clone | not due |
 | INV-012 | a check refuses a path on one person's machine; that nothing names a particular project is held by the review | none a pattern can give without a list of every project's name | not due |
 
@@ -627,8 +627,8 @@ So:
 - Nothing is written into the repository to describe a change. A design's decisions
   carry their own reasons and what was rejected; why one changed is in the pull
   request and the commit message, and git keeps both. `design/changes/` is retired
-  everywhere: a contracts repository lists who serves each definition in one file
-  (roots/ADR-0010).
+  everywhere: in a contracts repository the definitions are the list of what is
+  served, and each serving repository says what it serves (roots/ADR-0010).
 
 A rule states what will prove it when it is proposed, `test: <name>` in its text. The
 test arrives with the code, which adds its name to `tests:`; until then the review

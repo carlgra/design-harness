@@ -114,10 +114,8 @@ hooks, and runs the checker. Each step is skipped when the thing is already ther
   check it out, and the checker refuses in CI until a person adds the step. A private
   root or contracts repository needs a secret, which a person sets and names on the
   checkout step; the harness fixes no name for it.
-- Adoption writes no note and no skeleton asks anything of one. A contracts
-  repository's register of servers, `design/servers.yaml`, starts when its first new
-  definition is listed. A repository
-  that merged contracts already name as a server does not pass until its design names
+- Adoption writes no note and no skeleton asks anything of one. A repository
+  whose claim under `serves:` takes in definitions already merged does not pass until its design names
   its tests; bootstrap prints the refusals and finishes (INV-009).
 
 ## What must always hold

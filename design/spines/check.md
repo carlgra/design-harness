@@ -67,8 +67,8 @@ with the commit the branch left the default branch at, or `HARNESS_BASE`.
 
 **`notes:`** is a key no longer read. No note is read anywhere, and a repository that
 still has `design/changes/` is told it may remove it (ADR-0008); a contracts
-repository whose notes list who serves a definition is told to move that list to its
-one file first (roots/ADR-0010).
+repository whose notes listed who serves a definition is told they are not read, and
+that each serving repository now says so itself (roots/ADR-0010).
 
 **`rules:`** gives a rule a check (ADR-0015, INV-023). An entry names the `id:` of the
 rule and one of four kinds: `forbid:`, a regular expression no line may match;
