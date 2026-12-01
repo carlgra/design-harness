@@ -14,8 +14,7 @@ the shape to fill, with its frontmatter as the survey gives it.
 
 ## How to work
 
-`harness/` and `design/changes/` are the method's own, already in place: the checker and
-its scripts, and the note that records adopting it. Keep `harness/**` in `files:`, give it
+`harness/` is the method's own, already in place: the checker and its scripts. Keep `harness/**` in `files:`, give it
 one row under `Files`, name none of its tests, and do not spend reading on it;
 `harness/FRAMEWORK.md` says what the method is if you need to know.
 
@@ -100,7 +99,7 @@ to you after the shape. What the root decided binds this repository. Do not rest
 cite it by the root's name and the id, exactly as the survey shows, wherever this
 repository's code is doing what the root requires, and record here only the decisions and
 invariants that are this repository's own. Keep the paragraph in `Scope` that says where
-it sits. Keep `commits:` and `notes:` as given: they came from the root's frontmatter.
+it sits. Keep `commits:` as given, and `notes:` where the skeleton has it: they came with the root.
 
 Where the survey lists a sibling of kind `contracts`, the definitions repositories talk
 through live there and not here. Under `How it works`, say which of them this repository
@@ -166,7 +165,7 @@ A repository small enough for one document has no `spines:` and no such section.
 
 ## What each section holds
 
-**The frontmatter.** Keep its comments and its `notes:` block as given.
+**The frontmatter.** Keep its comments as given, and its `notes:` block where it has one.
 - `files:` starts as the coarsest globs that cover everything. Narrow it where that says
   more, a glob per part, but every file that exists must still fall under one: a trailing
   `/**` is everything under a directory, otherwise `*` does not cross a `/`. Never drop a

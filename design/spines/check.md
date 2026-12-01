@@ -4,8 +4,8 @@
 # area's own test files.
 tests:
   - TestANamedTestMustExist
-  - TestADesignNoteCarriesItsParts
-  - TestADesignSaysWhatItsNotesCarry
+  - TestNotesAreNoLongerReadAndTheCheckerSaysSo
+  - TestAChangeAltersTheDesignOrTheCodeAndNeverBoth
   - TestAnUnfinishedDesignIsSaidToBeUnfinished
   - TestARepositoryOnDiskIsOnTheMap
   - TestACitationOfTheRootLandsInTheRootsDesign
@@ -27,7 +27,6 @@ tests:
   - TestNoFileMayBeWhereTheRuleSaysNone
   - TestADocumentOverItsSizeIsSaidAndNotRefused
   - TestADocumentHasNoSizeTheRepositoryDidNotSetItself
-  - TestTheCheckerCountsWhatTheNotesOverrule
   - TestAReplacedDocumentStillThereIsNamed
   - TestAnOldDocumentIsReplacedByOneDocument
   - TestTheReportCarriesEachRuleAndWhatItFound

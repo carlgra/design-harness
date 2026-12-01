@@ -331,17 +331,16 @@ func TestAnInvariantIsHeldByACheckATestOrTheReviewAndNeverByNothing(t *testing.T
 	}
 }
 
-// How often the review is overruled is counted from the notes that do it,
-// so that a review overruled as a habit is seen.
-func TestTheCheckerCountsWhatTheNotesOverrule(t *testing.T) {
-	note := "# X\n\n## Problem\n\nP.\n\n## Plan\n\nP.\n\n## Alternatives rejected\n\nNone.\n\n## Files\n\n- src/a.ts\n\n## Overruled\n\n- INV-004 src/a.ts: a read, not a write.\n- INV-002 src/a.ts: the word is in a comment.\n- INV-003 src/a.ts:\n"
-	files := map[string]string{"src/a.ts": "x\n", "design/changes/2026-02-01-x.md": note}
-	res := runChecksOn(spined(t, "---\nfiles: [src/**]\n---\n\n# shop\n\n- **INV-004** — Only billing writes the ledger.\n", nil, files), day("2026-03-01"))
+// A repository keeps no notes: one that still has them is told they are no
+// longer read, and nothing in them is.
+func TestNotesAreNoLongerReadAndTheCheckerSaysSo(t *testing.T) {
+	files := map[string]string{"src/a.ts": "x\n", "design/changes/2026-02-01-x.md": "# X\n\nNo parts at all.\n"}
+	res := runChecksOn(spined(t, "---\nfiles: [src/**]\nnotes:\n  from: 2026-01-01\n  sections: [Problem, Plan]\n---\n\n# shop\n\n- **INV-004** — Only billing writes the ledger. *(the review)*\n", nil, files), day("2026-03-01"))
 	if res.failed() {
-		t.Fatalf("refused:\n%s", failures(res))
+		t.Fatalf("a note without its parts was refused, though notes are not read:\n%s", failures(res))
 	}
-	if res.Overrules != 2 || res.Overruling != 1 {
-		t.Fatalf("want 2 overrules in 1 note, got %d in %d", res.Overrules, res.Overruling)
+	if said := strings.Join(res.Notices, "\n"); !strings.Contains(said, "design/changes holds 1 note(s), and notes are no longer read") {
+		t.Fatalf("a repository that still keeps notes was not told they are not read: %q", said)
 	}
 }
 
@@ -407,5 +406,88 @@ func TestAListLengthenedByHandIsRefused(t *testing.T) {
 	res = runChecksOn(reload(t, repo), day("2026-01-01"))
 	if !strings.Contains(failures(res), list+" cannot be compared with the default branch") {
 		t.Fatalf("a list that could not be compared was passed:\n%s", failures(res))
+	}
+}
+
+// A change alters the design or the code, and never both: code is held to a
+// design a person has approved, so a rule is not rewritten beside the code
+// that needed it rewritten. The lists that account for the code, files: and
+// tests:, are no part of what was approved and change with the code.
+func TestAChangeAltersTheDesignOrTheCodeAndNeverBoth(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	design.ForgetGitEnv()
+	const head = "---\nfiles: [src/**]\ntests: []\nreview: required\n---\n\n# shop\n\n- **INV-004** — Only billing writes the ledger. *(the review)*\n"
+	repo := spined(t, head, nil, map[string]string{"src/a.ts": "x\n", "README.md": "# shop\n"})
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", repo.Root, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	write := func(name, body string) {
+		t.Helper()
+		p := filepath.Join(repo.Root, filepath.FromSlash(name))
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func() *Result {
+		t.Helper()
+		r, err := design.Load(repo.Root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return runChecksOn(r, day("2026-03-01"))
+	}
+	refused := func(res *Result) bool {
+		return strings.Contains(failures(res), "alters the design (design/DESIGN.md) and code the design accounts for (src/")
+	}
+	git("init", "-q", "-b", "main")
+	git("add", "-A")
+	git("commit", "-q", "-m", "as approved")
+	t.Setenv("HARNESS_BASE", "main")
+	git("checkout", "-q", "-b", "feat/x")
+
+	// Code alone, with the lists that account for it: a new path and a test.
+	write("lib/b.ts", "y\n")
+	write("src/a.ts", "x\ny\n")
+	write("design/DESIGN.md", strings.Replace(head, "files: [src/**]\ntests: []", "files: [src/**, lib/**]\ntests: []", 1))
+	if res := check(); refused(res) {
+		t.Fatalf("code with its accounting was refused:\n%s", failures(res))
+	}
+	// The design alone: a rule loosened, and no code.
+	git("checkout", "-q", "--", ".")
+	os.RemoveAll(filepath.Join(repo.Root, "lib"))
+	loosened := strings.Replace(head, "Only billing writes", "Billing mostly writes", 1)
+	write("design/DESIGN.md", loosened)
+	if res := check(); refused(res) {
+		t.Fatalf("a change to the design alone was refused:\n%s", failures(res))
+	}
+	// Both: the rule loosened beside the code, not yet committed.
+	write("src/a.ts", "writes the ledger\n")
+	if res := check(); !refused(res) {
+		t.Fatalf("a rule loosened beside the code was not refused:\n%s", failures(res))
+	}
+	// And committed, it is refused the same.
+	git("add", "-A")
+	git("commit", "-q", "-m", "both")
+	if res := check(); !refused(res) {
+		t.Fatalf("a rule loosened beside the code, committed, was not refused:\n%s", failures(res))
+	}
+	// A switch is design too: the review turned off beside code.
+	write("design/DESIGN.md", strings.Replace(head, "review: required", "review: advice", 1))
+	if res := check(); !refused(res) {
+		t.Fatalf("the review switched to advice beside code was not refused:\n%s", failures(res))
+	}
+	// A file the design does not account for is not code it governs.
+	write("design/DESIGN.md", loosened)
+	git("checkout", "-q", "main", "--", "src/a.ts")
+	write("README.md", "# shop, described\n")
+	if res := check(); refused(res) {
+		t.Fatalf("the design changed beside a file it does not account for was refused:\n%s", failures(res))
 	}
 }

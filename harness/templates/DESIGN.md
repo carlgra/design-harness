@@ -20,10 +20,7 @@ tests: []
 # The server's protection of the default branch is read before every push
 # (GitHub, through gh). Take the # off once main is protected.
 # protection: required
-# What a note under design/changes/ carries, from the date the rule began.
-notes:
-  from: {{DATE}}
-  sections: {{SECTIONS}}
+{{NOTES}}
 # The areas this design divides the code into, where one document would be
 # too much to read before a change. Each has a spine, design/spines/<name>.md,
 # holding that area's rules alone; this document then holds only what binds
@@ -73,8 +70,8 @@ This is the design: what this repository is for, how it works, what must always
 hold, every decision in force with its reason and what was rejected, and which
 files realise it. It holds what must be governed, and nothing else: a choice
 inside one function or file stays in the code. It is current state, edited in place; git is its history. A
-change to the code starts with a note under `design/changes/` and ends with this
-file saying what is now true.
+change to what is decided here is proposed in a pull request of its own, which a person
+approves; code is then held to it.
 
 Where this document says `TODO(design)`, a draft could not answer from the code and a
 person must: the mark is followed by the question. `(inferred)` marks what a draft read
@@ -124,8 +121,12 @@ makes that due. None is accepted as final.
 
 ## How a change lands
 
-A change starts with a note under `design/changes/<date>-<slug>.md`: the
-problem, the plan, the alternatives rejected, and the files to change and why.
+A change is one of two kinds, and never both. A change to code is held to this design:
+the checker runs at every commit, and the push has it reviewed. A change to what is
+decided here, a rule or a decision added, changed, weakened or removed, is proposed in
+a pull request of its own with no code in it; a person approves it, and code is
+written against it afterwards. Only `files:` and `tests:` in the frontmatter change
+with code.
 Work happens on a change branch, `feat/<what>` or `fix/<what>` unless `branches:` in the
 frontmatter says otherwise, never on `main`. `harness/safe-push`
 runs the checker, which also runs the repository's own gate once `validate:` in the

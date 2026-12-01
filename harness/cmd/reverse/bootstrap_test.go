@@ -99,7 +99,7 @@ func TestBootstrappingAnExistingProjectLeavesItPassingAndOverwritesNothing(t *te
 	if !strings.HasPrefix(claude, mine) {
 		t.Errorf("the project's own CLAUDE.md was not kept as it was:\n%s", claude)
 	}
-	for _, want := range []string{"design-harness:begin", "Design before code", ProjectBegin} {
+	for _, want := range []string{"design-harness:begin", "The design is what has been decided", ProjectBegin} {
 		if !strings.Contains(claude, want) {
 			t.Errorf("CLAUDE.md does not hold %q", want)
 		}
@@ -107,9 +107,8 @@ func TestBootstrappingAnExistingProjectLeavesItPassingAndOverwritesNothing(t *te
 	if strings.Contains(claude, "{{NAME}}") || strings.Contains(claude, "# Working in") {
 		t.Errorf("CLAUDE.md was given a second title or an unfilled name:\n%s", claude)
 	}
-	notes, _ := filepath.Glob(filepath.Join(root, "design", "changes", "*-adopt-the-design.md"))
-	if len(notes) != 1 {
-		t.Fatalf("expected the first note, found %v", notes)
+	if _, err := os.Stat(filepath.Join(root, "design", "changes")); err == nil {
+		t.Fatalf("adoption wrote a note into the repository: the record of a change is its commit message")
 	}
 	for _, f := range []string{"harness/FRAMEWORK.md", "harness/safe-push", "harness/cmd/check/main.go", ".github/workflows/harness.yml"} {
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(f))); err != nil {
@@ -130,8 +129,8 @@ func TestBootstrappingAnExistingProjectLeavesItPassingAndOverwritesNothing(t *te
 	if read("design/DESIGN.md") != doc || read("CLAUDE.md") != claude {
 		t.Errorf("a second run changed what the first wrote:\n%s", out)
 	}
-	if again, _ := filepath.Glob(filepath.Join(root, "design", "changes", "*.md")); len(again) != 1 {
-		t.Errorf("a second run wrote another note: %v", again)
+	if again, _ := filepath.Glob(filepath.Join(root, "design", "changes", "*.md")); len(again) != 0 {
+		t.Errorf("a second run wrote a note: %v", again)
 	}
 	if strings.Count(out, "kept") < 4 {
 		t.Errorf("a second run did not say what it kept:\n%s", out)
@@ -309,7 +308,7 @@ func TestAnUpdateReplacesTheHarnessAndTheRulesAndNothingOfTheProjects(t *testing
 	// A year passes: the rules here are an old version's, the project has
 	// written its own section and set its own model, and someone has
 	// changed the harness in place.
-	stale := strings.Replace(fresh, "1. **Design before code.**", "1. **A RULE FROM AN OLD VERSION.**", 1)
+	stale := strings.Replace(fresh, "1. **The design is what has been decided, and the code is held to it.**", "1. **A RULE FROM AN OLD VERSION.**", 1)
 	stale = strings.Replace(stale, "TODO(design): how to build", "Build with make. TODO(design): how to build", 1)
 	if stale == fresh || !strings.Contains(stale, "Build with make.") {
 		t.Fatalf("the fixture did not change the file:\n%s", fresh)
@@ -320,7 +319,7 @@ func TestAnUpdateReplacesTheHarnessAndTheRulesAndNothingOfTheProjects(t *testing
 
 	out := run(t, "sh", script, "--update", root)
 	got := read("CLAUDE.md")
-	if strings.Contains(got, "A RULE FROM AN OLD VERSION") || !strings.Contains(got, "1. **Design before code.**") {
+	if strings.Contains(got, "A RULE FROM AN OLD VERSION") || !strings.Contains(got, "1. **The design is what has been decided, and the code is held to it.**") {
 		t.Errorf("the method's rules were not replaced:\n%s", got)
 	}
 	for _, kept := range []string{"# Mine\n\nAlways run make test.\n", "Build with make.", "## After\n\nThe project's last word.\n"} {
@@ -447,7 +446,7 @@ func TestTheMethodsRulesGoWhereTheRepositorysInstructionsLive(t *testing.T) {
 			if !strings.HasPrefix(agents, standing) {
 				t.Errorf("the project's own AGENTS.md was not kept as it was:\n%s", agents)
 			}
-			for _, want := range []string{MethodBegin, "Design before code", ProjectBegin} {
+			for _, want := range []string{MethodBegin, "The design is what has been decided", ProjectBegin} {
 				if strings.Count(agents, want) != 1 {
 					t.Errorf("AGENTS.md holds %q %d times, want once", want, strings.Count(agents, want))
 				}
@@ -472,7 +471,7 @@ func TestTheMethodsRulesGoWhereTheRepositorysInstructionsLive(t *testing.T) {
 			}
 
 			// A year passes; an update finds the rules where they are.
-			stale := strings.Replace(agents, "1. **Design before code.**", "1. **A RULE FROM AN OLD VERSION.**", 1)
+			stale := strings.Replace(agents, "1. **The design is what has been decided, and the code is held to it.**", "1. **A RULE FROM AN OLD VERSION.**", 1)
 			if err := os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte(stale), 0o644); err != nil {
 				t.Fatal(err)
 			}

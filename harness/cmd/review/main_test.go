@@ -20,7 +20,7 @@ func TestAFindingRefusesOnlyWhereItsRuleAndItsFileAreTheChanges(t *testing.T) {
 		"- **BREACH** is not a finding written like this",
 		"BREACH INV-099 src/cart/add.ts:2 — a rule nobody stated.",
 		"BREACH INV-012 src/other/file.ts:1 — a file the change does not touch.",
-		"BREACH INV-004 src/cart/add.ts:30 — overruled below.",
+		"BREACH INV-004 src/cart/add.ts:30 — a third the change's author thinks is wrong.",
 		"UNSURE ADR-0007 src/cart/add.ts:45 — cannot tell whether the queue is durable.",
 		"UNSTATED src/cart/add.ts — a new dependency on the ledger.",
 		"```",
@@ -35,9 +35,8 @@ func TestAFindingRefusesOnlyWhereItsRuleAndItsFileAreTheChanges(t *testing.T) {
 	}
 	ids := map[string]bool{"INV-012": true, "INV-004": true, "ADR-0007": true, "INV-003": true, "checkout/INV-003": true}
 	ch := Change{
-		Paths: []string{"src/cart/add.ts", "src/checkout/pay.ts", "design/changes/2026-01-01-x.md"},
+		Paths: []string{"src/cart/add.ts", "src/checkout/pay.ts"},
 		Code:  []string{"src/cart/add.ts", "src/checkout/pay.ts"},
-		Notes: map[string]string{"design/changes/2026-01-01-x.md": "# X\n\n## Plan\n\n- INV-012 src/cart/add.ts: not under the heading, so it overrules nothing.\n\n## Overruled\n\n- INV-004 `src/cart/add.ts`: the rule is about writes and this is a read.\n- INV-012 src/cart/add.ts:\n"},
 	}
 	got := judge(parse(reply), ids, ch)
 	if len(got) != 7 {
@@ -49,8 +48,9 @@ func TestAFindingRefusesOnlyWhereItsRuleAndItsFileAreTheChanges(t *testing.T) {
 			counts++
 		}
 	}
-	if counts != 2 || !got[0].Counts() || !got[1].Counts() {
-		t.Fatalf("want the first two to refuse and no other, got %d: %+v", counts, got)
+	// Nothing the author of a change writes lets a finding stand.
+	if counts != 3 || !got[0].Counts() || !got[1].Counts() || !got[4].Counts() {
+		t.Fatalf("want the first two and the fifth to refuse and no other, got %d: %+v", counts, got)
 	}
 	if got[1].Path != "src/checkout/pay.ts" || got[1].Line != "7-9" || got[1].ID != "checkout/INV-003" {
 		t.Fatalf("the second finding was misread: %+v", got[1])
@@ -58,14 +58,11 @@ func TestAFindingRefusesOnlyWhereItsRuleAndItsFileAreTheChanges(t *testing.T) {
 	if !strings.Contains(got[2].Unanchored, "define no INV-099") || !strings.Contains(got[3].Unanchored, "not a file this change touches") {
 		t.Fatalf("what the session was not given was not said: %+v %+v", got[2], got[3])
 	}
-	if got[4].Overruled == "" || got[4].Counts() {
-		t.Fatalf("a finding overruled with a reason still refuses: %+v", got[4])
-	}
 	rv := Review{Mode: "required", Findings: got, Change: ch}
 	if !rv.Refused() || !strings.Contains(rv.Text(), "REFUSED") || !strings.Contains(rv.Markdown(), "refused the change") {
 		t.Fatalf("the review did not refuse:\n%s", rv.Text())
 	}
-	rv.Findings = got[2:]
+	rv.Findings = append(append([]Finding{}, got[2:4]...), got[5:]...)
 	if rv.Refused() || !strings.Contains(rv.Text(), "review: OK") {
 		t.Fatalf("findings that do not count refused the change:\n%s", rv.Text())
 	}
@@ -106,45 +103,39 @@ func TestTheReviewerIsHandedTheDesignAndOnlyTheSpinesTheChangeTouches(t *testing
 	}
 }
 
-// A rule the change weakens refuses it, unless the change's note names the
-// rule: weakening one is a decision made on the record. A change to the
-// design alone is reviewed, and a change to notes alone has nothing to read.
-func TestARuleWeakenedRefusesUnlessTheChangesNoteNamesIt(t *testing.T) {
+// A rule the change weakens refuses nothing: it is a proposal to change the
+// design, and the pull request puts it first for the person who reviews it.
+// A change to the design alone is reviewed.
+func TestARuleWeakenedIsPutBeforeAPersonAndRefusesNothing(t *testing.T) {
 	reply := "WEAKENED INV-007 design/DESIGN.md:88 — the rule bound every session, and now excepts one.\n" +
 		"WEAKENED INV-008 src/cart/add.ts:3 — said of a file that states no rule.\n\nVERDICT: FAIL\n"
 	ch := Change{
-		Paths:  []string{"design/DESIGN.md", "src/cart/add.ts", "design/changes/2026-01-01-x.md"},
+		Paths:  []string{"design/DESIGN.md", "src/cart/add.ts"},
 		Code:   []string{"src/cart/add.ts"},
 		Design: []string{"design/DESIGN.md"},
-		Notes:  map[string]string{"design/changes/2026-01-01-x.md": "# X\n\n## Plan\n\nAdd to the cart.\n"},
 	}
 	// INV-007 need not be defined any more: the change may have removed it.
 	got := judge(parse(reply), map[string]bool{}, ch)
-	if len(got) != 2 || !got[0].Counts() || got[1].Counts() || got[1].Unanchored == "" {
-		t.Fatalf("want the first to refuse and the second not to count: %+v", got)
+	if len(got) != 2 || !got[0].Proposes() || got[0].Counts() || got[1].Proposes() || got[1].Unanchored == "" {
+		t.Fatalf("want the first to be a proposal and the second not to count: %+v", got)
 	}
 	rv := Review{Mode: "required", Findings: got, Change: ch}
-	if !rv.Refused() || !strings.Contains(rv.Text(), "INV-007 is weakened, and the change's note does not name it") {
-		t.Fatalf("a rule weakened in passing was not refused:\n%s", rv.Text())
+	if rv.Refused() || !rv.Proposal() || !strings.Contains(rv.Text(), "the change weakens INV-007, which a person reviews") {
+		t.Fatalf("a rule weakened refused the change, or was not said:\n%s", rv.Text())
 	}
-
-	ch.Notes["design/changes/2026-01-01-x.md"] += "\nINV-007 now excepts the surveying session, because it writes its own draft.\n"
-	got = judge(parse(reply), map[string]bool{}, ch)
-	rv = Review{Mode: "required", Findings: got, Change: ch}
-	if rv.Refused() || got[0].Stated == "" {
-		t.Fatalf("a rule weakened on the record refused the change: %+v", got[0])
-	}
-	if md := rv.Markdown(); !strings.Contains(md, "1 rule(s) are weakened by this change") {
+	md := rv.Markdown()
+	first := strings.Index(md, "This change proposes to weaken 1 rule(s) of the design. A person must review that before it is merged.")
+	if first < 0 || first > strings.Index(md, "file(s) read against") {
 		t.Fatalf("the pull request does not put the weakened rule first:\n%s", md)
 	}
 
 	if !(Change{Design: []string{"design/DESIGN.md"}}).Reviewable() {
 		t.Error("a change to the design alone has nothing to review")
 	}
-	if (Change{Paths: []string{"design/changes/2026-01-01-x.md"}}).Reviewable() {
-		t.Error("a change to notes alone is reviewed")
+	if (Change{Paths: []string{"design/rules/INV-001.known"}}).Reviewable() {
+		t.Error("a change to neither code nor a document that states rules is reviewed")
 	}
-	if !isRules("design/spines/cart.md") || isRules("design/changes/2026-01-01-x.md") {
+	if !isRules("design/spines/cart.md") || isRules("design/rules/INV-001.known") {
 		t.Error("which documents state rules is misread")
 	}
 }

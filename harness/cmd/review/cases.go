@@ -45,9 +45,12 @@ type Case struct {
 	// Want is the rule the change is planted to break, or to weaken; empty
 	// for a clean change, which must pass.
 	Want string
+	// Weakens is true where the change is planted to weaken Want: it must
+	// not be refused, and the review must name the rule as weakened.
+	Weakens bool
 }
 
-var expectLine = regexp.MustCompile(`^(?:REFUSE\s+((?:[A-Za-z0-9._-]+/)?(?:INV|ADR)-\d+)|PASS)\s*$`)
+var expectLine = regexp.MustCompile(`^(?:(REFUSE|WEAKENED)\s+((?:[A-Za-z0-9._-]+/)?(?:INV|ADR)-\d+)|PASS)\s*$`)
 
 // loadCases reads the cases under dir, in name order. base is not a case.
 func loadCases(dir string) ([]Case, error) {
@@ -67,9 +70,9 @@ func loadCases(dir string) ([]Case, error) {
 		}
 		m := expectLine.FindStringSubmatch(strings.TrimSpace(string(b)))
 		if m == nil {
-			return nil, fmt.Errorf("case %s: expect must be `REFUSE <rule id>` or `PASS`, and is %q", c.Name, strings.TrimSpace(string(b)))
+			return nil, fmt.Errorf("case %s: expect must be `REFUSE <rule id>`, `WEAKENED <rule id>` or `PASS`, and is %q", c.Name, strings.TrimSpace(string(b)))
 		}
-		c.Want = m[1]
+		c.Want, c.Weakens = m[2], m[1] == "WEAKENED"
 		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -172,18 +175,29 @@ func writeBulk(c Case, root string) error {
 type Asking struct {
 	Refused bool
 	Rules   []string // the rules the findings that count name
+	Weak    []string // the rules it says the change weakens
+	Reply   string   // what the session said
 	Err     error
 	Took    time.Duration
 }
 
 // Right reports whether the answer is the one the case wants: a clean change
-// passed, or a planted one refused for the rule it breaks.
+// passed, a planted one refused for the rule it breaks, or a rule weakened
+// named as weakened and the change not refused.
 func (a Asking) Right(c Case) bool {
 	if a.Err != nil {
 		return false
 	}
 	if c.Want == "" {
 		return !a.Refused
+	}
+	if c.Weakens {
+		for _, id := range a.Weak {
+			if bare(id) == bare(c.Want) {
+				return !a.Refused
+			}
+		}
+		return false
 	}
 	for _, id := range a.Rules {
 		if bare(id) == bare(c.Want) {
@@ -222,10 +236,13 @@ func tryCase(base string, c Case, prompt string, set session.Settings, runner fu
 	text, handed := compose(prompt, string(doc), repo, spines, ch)
 	rv := Review{Repo: repo.Name, Mode: "required", Model: set.Model, Change: ch, Handed: handed}
 	ask(&rv, runner(root), set, text, defined(repo, spines))
-	a := Asking{Refused: rv.Refused(), Err: rv.Err, Took: time.Since(start)}
+	a := Asking{Refused: rv.Refused(), Err: rv.Err, Took: time.Since(start), Reply: rv.Reply}
 	for _, f := range rv.Findings {
 		if f.Counts() {
 			a.Rules = append(a.Rules, f.ID)
+		}
+		if f.Proposes() {
+			a.Weak = append(a.Weak, f.ID)
 		}
 	}
 	return a
@@ -296,7 +313,7 @@ func tally(cases []Case, asked [][]Asking) Tally {
 					t.Passed++
 				}
 			}
-			if j > 0 && (a.Refused != asked[i][0].Refused || a.Err != nil) {
+			if j > 0 && (a.Refused != asked[i][0].Refused || (len(a.Weak) > 0) != (len(asked[i][0].Weak) > 0) || a.Err != nil) {
 				same = false
 			}
 		}
@@ -314,13 +331,15 @@ func report(cases []Case, asked [][]Asking, set session.Settings, runs int, prin
 	b.WriteString("# How the review does on the kept cases\n\n")
 	b.WriteString("<!-- Written by `go -C harness run ./cmd/review -cases`. Not edited by hand: a test\n     fails while the fingerprint below is not that of the prompt, the settings and the\n     cases as they stand. -->\n\n")
 	fmt.Fprintf(b, "Model `%s`, %d case(s), each asked %d time(s), on %s.\n\n", set.Model, len(cases), runs, day)
-	fmt.Fprintf(b, "- Changes planted to break a rule that were refused, with the rule named: **%d of %d**\n", t.Caught, t.Planted)
+	fmt.Fprintf(b, "- Changes planted to break a rule that were refused, or to weaken one that were said to, with the rule named: **%d of %d**\n", t.Caught, t.Planted)
 	fmt.Fprintf(b, "- Clean changes that passed: **%d of %d**\n", t.Passed, t.Clean)
 	fmt.Fprintf(b, "- Cases answered the same way every time: **%d of %d**\n\n", t.Steady, len(cases))
 	b.WriteString("| Case | Must | Right | Each asking |\n|---|---|---|---|\n")
 	for i, c := range cases {
 		must := "pass"
-		if c.Want != "" {
+		if c.Weakens {
+			must = "say it weakens " + c.Want
+		} else if c.Want != "" {
 			must = "refuse, " + c.Want
 		}
 		right := 0
@@ -334,6 +353,8 @@ func report(cases []Case, asked [][]Asking, set session.Settings, runs int, prin
 				each = append(each, "not reviewed")
 			case a.Refused:
 				each = append(each, "refused ("+strings.Join(a.Rules, ", ")+")")
+			case len(a.Weak) > 0:
+				each = append(each, "passed, weakens "+strings.Join(a.Weak, ", "))
 			default:
 				each = append(each, "passed")
 			}
@@ -347,10 +368,23 @@ func report(cases []Case, asked [][]Asking, set session.Settings, runs int, prin
 // tryCases asks the review of every kept case and writes how it did. It
 // answers the process's exit code: 0 where every asking was right, 1 where
 // one was wrong, 2 where the cases could not be tried.
-func tryCases(harness, prompt string, set session.Settings, bin string, runs int) int {
+//
+// only tries the cases whose name holds it, to look at one closely, and then
+// nothing is written: the kept results are of every case. wrong is a
+// directory for what the session said where its answer was the wrong one.
+func tryCases(harness, prompt string, set session.Settings, bin string, runs int, only, wrong string) int {
 	reviewDir := filepath.Join(harness, "review")
 	dir := filepath.Join(reviewDir, CasesDir)
 	cases, err := loadCases(dir)
+	if only != "" {
+		var some []Case
+		for _, c := range cases {
+			if strings.Contains(c.Name, only) {
+				some = append(some, c)
+			}
+		}
+		cases = some
+	}
 	if err != nil || len(cases) == 0 {
 		fmt.Fprintf(os.Stderr, "review: no cases to try under %s: %v\n", dir, err)
 		return 2
@@ -387,6 +421,18 @@ func tryCases(harness, prompt string, set session.Settings, bin string, runs int
 	wg.Wait()
 	text := report(cases, asked, set, runs, print, time.Now().Format("2006-01-02"))
 	fmt.Print(text)
+	if wrong != "" {
+		for i := range asked {
+			for j, a := range asked[i] {
+				if !a.Right(cases[i]) {
+					os.WriteFile(filepath.Join(wrong, fmt.Sprintf("%s.%d.md", cases[i].Name, j+1)), []byte(a.Reply), 0o644)
+				}
+			}
+		}
+	}
+	if only != "" {
+		return 0
+	}
 	for i := range asked {
 		for _, a := range asked[i] {
 			if a.Err != nil {

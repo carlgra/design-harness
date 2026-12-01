@@ -255,7 +255,10 @@ func changedMarkdown(repo, mode string, docs []Reading, stood bool) string {
 	order := append([]Reading(nil), docs...)
 	sort.SliceStable(order, func(i, j int) bool { return rank(order[i]) < rank(order[j]) })
 	for _, d := range order {
-		if d.Skipped != "" || d.Kept || strings.TrimSpace(d.Reply) == "" {
+		// What a session said of a document that passed is not kept here:
+		// a pull request's description has a limit, and a change to several
+		// documents went past it. A failure is given whole.
+		if d.Skipped != "" || d.Pass || strings.TrimSpace(d.Reply) == "" {
 			fmt.Fprintf(b, "- **%s**\n", d.headline())
 			continue
 		}

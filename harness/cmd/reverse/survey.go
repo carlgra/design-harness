@@ -487,9 +487,9 @@ func list(b *strings.Builder, items []string, format string) {
 // line of their own and are removed when there is nothing to say: {{REPOS}},
 // the map of a root, and {{PARENT}}, where a nested repository sits.
 //
-// A repository nested under a root takes two things from the root's frontmatter,
-// written into its own so that they are there to be read: the commit
-// convention, and the sections the root asks of a note.
+// A repository nested under a root takes one thing from the root's frontmatter,
+// written into its own so that it is there to be read: the commit
+// convention.
 func (s Survey) Skeleton(template string) string {
 	files := &strings.Builder{}
 	for _, g := range s.Globs {
@@ -506,7 +506,12 @@ func (s Survey) Skeleton(template string) string {
 	if s.AsksConventional() {
 		commits = "commits: conventional"
 	}
-	sections := s.Sections()
+	// Only the contracts repository under a root keeps notes: each lists
+	// who serves a new definition, from the day the rule begins.
+	notes := ""
+	if s.IsContracts() {
+		notes = "# The notes under design/changes/ that list who serves each new definition\n# are held to that from this day.\nnotes:\n  from: " + s.Date + "\n"
+	}
 	parent := ""
 	if p := s.Parent; p != nil {
 		if p.Design.Commits != "" {
@@ -517,10 +522,6 @@ func (s Survey) Skeleton(template string) string {
 			uses = "has a harness of its own"
 		}
 		parent = fmt.Sprintf("This repository is nested under `%s`, at `%s/`, and %s.\nWhat `%s` decided binds here and is cited by its id, as `%s/ADR-0001`; this\ndocument records only what is this repository's own.\n\n", p.Name, p.Path, uses, p.Name, p.Name)
-	}
-	var quoted []string
-	for _, sec := range sections {
-		quoted = append(quoted, yamlScalar(sec))
 	}
 	repos := &strings.Builder{}
 	if len(s.Map) > 0 {
@@ -533,25 +534,15 @@ func (s Survey) Skeleton(template string) string {
 		}
 	}
 	template = strings.ReplaceAll(template, "{{REPOS}}\n", repos.String())
+	template = strings.ReplaceAll(template, "{{NOTES}}\n", notes)
 	template = strings.ReplaceAll(template, "{{PARENT}}\n\n", parent)
 	return strings.NewReplacer(
-		"{{SECTIONS}}", "["+strings.Join(quoted, ", ")+"]",
 		"{{NAME}}", s.Name,
 		"{{DATE}}", s.Date,
 		"{{FILES}}", strings.TrimRight(files.String(), "\n"),
 		"{{VALIDATE}}", validate,
 		"{{COMMITS}}", commits,
 	).Replace(template)
-}
-
-// Sections are the sections a skeleton's frontmatter asks of a note: the root's,
-// for a repository nested under a root that asks for its own, and the four
-// defaults for any other.
-func (s Survey) Sections() []string {
-	if s.Parent != nil && len(s.Parent.Design.Notes.Sections) > 0 {
-		return s.Parent.Design.Notes.Sections
-	}
-	return design.DefaultSections
 }
 
 // IsContracts reports whether this is the contracts repository, the one
@@ -589,28 +580,6 @@ func (s Survey) HarnessPath() string {
 		return s.Parent.Up + "/harness"
 	}
 	return "harness"
-}
-
-// AdoptionNote fills the first note, the one that records adopting the
-// method, and gives it every section the skeleton's frontmatter asks of a note: the
-// note is dated the day the rules begin, so it is held to them. A section the
-// template does not have is one a root added, and adopting the method has one
-// true answer to any of them.
-func (s Survey) AdoptionNote(template string) string {
-	note := strings.NewReplacer("{{DATE}}", s.Date, "{{HARNESS}}", s.HarnessPath()).Replace(template)
-	lower := strings.ToLower(note)
-	for _, sec := range s.Sections() {
-		title := strings.TrimPrefix(strings.ToLower(sec), "the ")
-		if strings.Contains(lower, "\n## "+title) || strings.Contains(lower, "\n## the "+title) {
-			continue
-		}
-		note = strings.TrimRight(note, "\n") + "\n\n## " + sec + "\n\nNothing: adopting the method adds a design, rules and checks. It changes no behaviour and nothing stored.\n"
-		lower = strings.ToLower(note)
-	}
-	if s.IsContracts() {
-		note = strings.TrimRight(note, "\n") + "\n\n## Servers\n\nAdopting the method adds no definition.\n\n```servers\n[]\n```\n"
-	}
-	return note
 }
 
 // yamlScalar quotes a glob that YAML would read as something else: one that

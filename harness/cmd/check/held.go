@@ -77,7 +77,4 @@ func (r *Result) reportHeld(w io.Writer) {
 		fmt.Fprintf(w, ", %d by nothing", len(h.Nothing))
 	}
 	fmt.Fprintln(w)
-	if r.Overrules > 0 {
-		fmt.Fprintf(w, "harness: %d finding(s) of the review overruled, in %d note(s)\n", r.Overrules, r.Overruling)
-	}
 }

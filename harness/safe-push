@@ -313,11 +313,12 @@ step "Review against the design"
 # THE CHECKER PROVES WHAT A PATTERN OR A COMMAND CAN. Every other rule the
 # design states is held here: one session reads this change's code against
 # the design and the spine of each area it touches, and names each rule the
-# change breaks, by id, file and line. A breach refuses the push, and so does
-# a rule the change weakens without its note saying so: a change to the design
-# alone is reviewed too. There is no flag to skip it: the design says
-# `review: advice` or `review: off`, on the record, or the change's note lists
-# a wrong finding under Overruled.
+# change breaks, by id, file and line. A breach refuses the push. A change to
+# the design is reviewed too: each rule it weakens is said first in the pull
+# request, for the person who approves the design, and refuses nothing.
+# There is no flag to skip the review, and nothing the author writes lets a
+# finding stand: the design says `review: advice` or `review: off`, on the
+# record, or the code is changed.
 #
 # The review ends with its record, one line naming the commit reviewed, and
 # the pull request carries it. The check on the server refuses a pull request
@@ -436,6 +437,12 @@ if [ -n "$EXISTING" ]; then
   echo "  (the push above updated it, and its review is a comment there)"
 else
   PR_BODY=$(git log "origin/$MAIN..$BRANCH" --format='### %s%n%n%b')
+  # A change to the design is a proposal, and the pull request opens by
+  # saying so: a person approves it, and code follows in a change of its own.
+  PROPOSED=$(git diff --name-only "$(git merge-base "origin/$MAIN" HEAD)" HEAD -- design/DESIGN.md design/spines | tr '\n' ' ')
+  if [ -n "$PROPOSED" ]; then
+    PR_BODY=$(printf '> **A proposal to change the design** (%s). A person reads and approves a change to the design before it is merged; code is written against it afterwards, in a change of its own.\n\n%s\n' "${PROPOSED% }" "$PR_BODY")
+  fi
   if grep -q '^| Rule |' "$REPORT" 2>/dev/null; then
     PR_BODY=$(printf '%s\n\n%s\n' "$PR_BODY" "$(cat "$REPORT")")
   fi

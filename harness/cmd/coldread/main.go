@@ -56,7 +56,7 @@ type verdict struct {
 func main() {
 	rootFlag := flag.String("root", "", "repository root (default: walk up from the working directory)")
 	changeFlag := flag.String("change", "", "what the pull request does, for the readiness test")
-	changeFile := flag.String("change-file", "", "read the change from this file instead, a design note for instance")
+	changeFile := flag.String("change-file", "", "read the change from this file instead")
 	outFlag := flag.String("out", "", "write the verdicts as markdown to this path, for the pull request")
 	claudeBin := "claude"
 	if b := os.Getenv("HARNESS_CLAUDE"); b != "" {

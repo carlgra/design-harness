@@ -47,7 +47,7 @@ var existing = map[string]string{
 	"design/old-notes.md":        "# Notes from before\n",
 }
 
-const template = "---\nfiles:\n{{FILES}}\ntests: []\n{{VALIDATE}}\n{{COMMITS}}\nnotes:\n  from: {{DATE}}\n  sections: {{SECTIONS}}\n{{REPOS}}\n---\n\n# {{NAME}}\n\n" + SkeletonMark + "\n\n## Scope\n\n{{PARENT}}\n\nTODO(design)\n"
+const template = "---\nfiles:\n{{FILES}}\ntests: []\n{{VALIDATE}}\n{{COMMITS}}\n{{NOTES}}\n{{REPOS}}\n---\n\n# {{NAME}}\n\n" + SkeletonMark + "\n\n## Scope\n\n{{PARENT}}\n\nTODO(design)\n"
 
 // The survey reports what is there and decides nothing: every file falls
 // under a glob it proposes, the tests it lists are ones that exist, the gate
@@ -124,8 +124,8 @@ func TestASkeletonsFrontmatterAccountsForEveryFileAndSwitchesNothingOn(t *testin
 	if d.Validate != "" || d.Commits != "" || len(d.Tests) != 0 {
 		t.Errorf("a skeleton switched something on: %+v", d)
 	}
-	if d.Notes.From != "2026-01-02" {
-		t.Errorf("the rules for notes begin %q", d.Notes.From)
+	if d.Notes.From != "" {
+		t.Errorf("a repository that is not a contracts repository was given rules for notes, from %q", d.Notes.From)
 	}
 
 	var history []string
@@ -236,7 +236,7 @@ func TestADraftingSessionIsHandedTheInstructionsTheSurveyAndTheShape(t *testing.
 	if !strings.HasPrefix(p, "INSTRUCTIONS\n\n---\n\n# Survey of ") {
 		t.Errorf("the prompt opens:\n%q", p[:60])
 	}
-	for _, want := range []string{"`cmd/**`", "The shape to fill", "  - cmd/**\n", "from: 2026-01-02"} {
+	for _, want := range []string{"`cmd/**`", "The shape to fill", "  - cmd/**\n"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("the prompt does not hold %q", want)
 		}
@@ -276,7 +276,7 @@ func TestANestedRepositoryTakesItsRulesFromTheRoot(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(fm.YAML), &d); err != nil {
 		t.Fatalf("the frontmatter does not parse: %v\n%s", err, fm.YAML)
 	}
-	if d.Commits != "conventional" || len(d.Notes.Sections) != 5 || d.Notes.Sections[4] != "What existing data changes meaning" {
+	if d.Commits != "conventional" || len(d.Notes.Sections) != 0 {
 		t.Errorf("the root's rules were not taken into the frontmatter: %+v", d)
 	}
 	if len(d.Repos) != 0 {
@@ -304,23 +304,16 @@ func TestANestedRepositoryTakesItsRulesFromTheRoot(t *testing.T) {
 		t.Errorf("a drafting session was not handed the root's design (%v)", err)
 	}
 
-	// The first note is dated the day the rules begin, so it carries every
-	// section the root asks for, the one the template lacks included.
-	note := s.AdoptionNote("# Adopted\n\n## The problem\n\nx\n\n## The plan\n\nFrom {{DATE}}, with `{{HARNESS}}/`.\n\n## Alternatives rejected\n\nx\n\n## Files\n\nx\n")
-	if !strings.Contains(note, "From 2026-01-02, with `../../harness/`.") || !strings.Contains(note, "\n## What existing data changes meaning\n\nNothing: ") || strings.Count(note, "\n## ") != 5 {
-		t.Errorf("the first note does not carry what the root asks of a note:\n%s", note)
-	}
-
-	// The contracts repository's first note says it adds no definition, in
-	// the block its checker reads; a service's first note has no such block.
-	if strings.Contains(note, "```servers") || s.IsContracts() || s.Contracts() == nil || s.Contracts().Path != "contracts" {
-		t.Errorf("a service was taken for the contracts repository, or was not told where it is:\n%s", note)
+	// No repository is given a note to keep but the contracts repository,
+	// whose notes list who serves each new definition, from a date.
+	if strings.Contains(doc, "notes:") || s.IsContracts() || s.Contracts() == nil || s.Contracts().Path != "contracts" {
+		t.Errorf("a service was taken for the contracts repository, or was not told where it is:\n%s", doc)
 	}
 	asContracts := *parent
 	asContracts.Path = "contracts"
 	c := survey(repo, &asContracts, nil, "2026-01-02")
-	if !c.IsContracts() || c.Contracts() != nil || !strings.Contains(c.AdoptionNote("# Adopted\n"), "```servers\n[]\n```") {
-		t.Errorf("the contracts repository's first note does not carry an empty servers block")
+	if !c.IsContracts() || c.Contracts() != nil || !strings.Contains(c.Skeleton(template), "notes:\n  from: 2026-01-02\n") {
+		t.Errorf("the contracts repository's design does not say from when its notes are held")
 	}
 
 	alone := survey(repo, nil, nil, "2026-01-02")
