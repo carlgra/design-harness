@@ -8,8 +8,6 @@ import (
 	"sort"
 	"strings"
 
-	"gopkg.in/yaml.v3"
-
 	"harness/internal/design"
 )
 
@@ -23,40 +21,6 @@ import (
 // spine, and every key of their frontmatter but the lists that account for
 // the code: files: and tests:, the design's own and each area's. Those say
 // where the code is and which tests exist, and they change with it.
-
-// essence is a design document with its accounting taken out: what is left
-// is what a person approved. A document whose frontmatter cannot be read is
-// compared whole.
-func essence(doc string) string {
-	doc = strings.ReplaceAll(doc, "\r\n", "\n")
-	if !strings.HasPrefix(doc, "---\n") {
-		return doc
-	}
-	end := strings.Index(doc[4:], "\n---\n")
-	if end < 0 {
-		return doc
-	}
-	front, body := doc[4:4+end+1], doc[4+end+5:]
-	var keys map[string]any
-	if err := yaml.Unmarshal([]byte(front), &keys); err != nil {
-		return doc
-	}
-	delete(keys, "files")
-	delete(keys, "tests")
-	if areas, ok := keys["spines"].([]any); ok {
-		for _, a := range areas {
-			if area, ok := a.(map[string]any); ok {
-				delete(area, "files")
-				delete(area, "tests")
-			}
-		}
-	}
-	rest, err := yaml.Marshal(keys)
-	if err != nil {
-		return doc
-	}
-	return string(rest) + "\n---\n" + body
-}
 
 // isDesignDoc reports whether a path is the design or a spine.
 func isDesignDoc(p string) bool {
@@ -128,7 +92,7 @@ func checkSeparate(repo *design.Repo, res *Result) {
 		if isDesignDoc(p) {
 			was, _ := at(p)
 			now, _ := os.ReadFile(filepath.Join(repo.Root, filepath.FromSlash(p)))
-			if essence(was) != essence(string(now)) {
+			if design.Essence(was) != design.Essence(string(now)) {
 				docs = append(docs, p)
 			}
 			continue
