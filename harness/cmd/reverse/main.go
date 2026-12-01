@@ -137,20 +137,6 @@ func main() {
 			fatal(err)
 		}
 		fmt.Printf("reverse: wrote %s: frontmatter that accounts for all %d files, and every section still a question\n", design.DocPath, s.Files)
-		// Adopting the method is itself a change, so it has a note: the
-		// first, unless the repository already keeps notes.
-		changes := filepath.Join(root, "design", "changes")
-		if existing, _ := filepath.Glob(filepath.Join(changes, "*.md")); len(existing) == 0 {
-			adopt, err := os.ReadFile(filepath.Join(harness, "templates", "adopt.md"))
-			if err != nil {
-				fatal(err)
-			}
-			name := s.Date + "-adopt-the-design.md"
-			if err := write(filepath.Join(changes, name), s.AdoptionNote(string(adopt))); err != nil {
-				fatal(err)
-			}
-			fmt.Printf("reverse: wrote design/changes/%s\n", name)
-		}
 		fmt.Printf("reverse: next, draft it:  go -C %s run ./cmd/reverse draft\n", s.HarnessPath())
 
 	case "where":

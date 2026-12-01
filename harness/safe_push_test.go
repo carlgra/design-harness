@@ -34,6 +34,13 @@ func newProject(t *testing.T, frontmatter string) *project {
 // is how a test stands in for a repository there.
 func newProjectAt(t *testing.T, frontmatter, remote string) *project {
 	t.Helper()
+	return newProjectOf(t, "---\nfiles:\n  - app/**\n"+frontmatter+"---\n\n# work\n\n## Scope\n\nA thing to push.\n", remote)
+}
+
+// newProjectOf is a project whose default branch already has this design:
+// the design a person approved, which a change to code is then held to.
+func newProjectOf(t *testing.T, doc, remote string) *project {
+	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
 	}
@@ -52,7 +59,7 @@ func newProjectAt(t *testing.T, frontmatter, remote string) *project {
 	}
 	seed := filepath.Join(tmp, "seed")
 	p.dir = seed
-	p.write("design/DESIGN.md", "---\nfiles:\n  - app/**\n"+frontmatter+"---\n\n# work\n\n## Scope\n\nA thing to push.\n")
+	p.write("design/DESIGN.md", doc)
 	p.write("app/main.txt", "one\ntwo\nthree\n")
 	p.write("README.md", "# work\n")
 	p.git("init", "-q", "-b", "main")
@@ -484,14 +491,13 @@ const ruled = "---\nfiles:\n  - app/**\n%s---\n\n# work\n\n## Scope\n\nA thing t
 
 // A change the review finds to break a rule the design states is not pushed;
 // where the design says the review is advice it is said and pushed; where it
-// says off no session is started; and a finding the change's note overrules,
-// with a reason, stands on the record and the change is pushed.
+// says off no session is started. Nothing the author of the change writes
+// lets the finding stand.
 func TestAChangeTheReviewRefusesIsNotPushed(t *testing.T) {
 	breach := "## What I read\n\nINV-001.\n\nBREACH INV-001 app/main.txt:4 — the line adds the word four, which the rule forbids.\n\nVERDICT: FAIL\n"
 	start := func(frontmatter string) *project {
-		p := newProject(t, "")
+		p := newProjectOf(t, fmt.Sprintf(ruled, frontmatter), "remote.git")
 		p.git("checkout", "-q", "-b", "feat/a-fourth-line")
-		p.write("design/DESIGN.md", fmt.Sprintf(ruled, frontmatter))
 		p.commit("feat: a fourth line", "one\ntwo\nthree\nfour\n")
 		p.reviewSays(breach)
 		return p
@@ -503,19 +509,11 @@ func TestAChangeTheReviewRefusesIsNotPushed(t *testing.T) {
 		t.Fatalf("the change was reviewed %d times, want once", p.reviews())
 	}
 
-	// The same finding, overruled in the change's note with its reason.
-	p.write("design/changes/2026-01-01-four.md", "# Four\n\n## Problem\n\nA fourth line.\n\n## Plan\n\nAdd it.\n\n## Alternatives rejected\n\nNone.\n\n## Files\n\n- app/main.txt\n\n## Overruled\n\n- INV-001 app/main.txt: the word is in a quotation, which the rule was never meant to cover.\n")
+	// Said to be overruled, in a commit message and in a note: it is refused
+	// all the same, since the author of a change does not excuse it.
+	p.write("design/changes/2026-01-01-four.md", "# Four\n\n## Overruled\n\n- INV-001 app/main.txt: the word is in a quotation.\n")
 	p.git("add", "-A")
-	p.git("commit", "-q", "-m", "docs: the note")
-	if out, err := p.push(); err != nil || !strings.Contains(out, "overruled in the change's note") {
-		t.Fatalf("an overruled finding refused the push, or was not said: %v\n%s", err, out)
-	}
-
-	// An item with no reason overrules nothing.
-	p = start("")
-	p.write("design/changes/2026-01-01-four.md", "# Four\n\n## Problem\n\nA fourth line.\n\n## Plan\n\nAdd it.\n\n## Alternatives rejected\n\nNone.\n\n## Files\n\n- app/main.txt\n\n## Overruled\n\n- INV-001 app/main.txt:\n")
-	p.git("add", "-A")
-	p.git("commit", "-q", "-m", "docs: the note")
+	p.git("commit", "-q", "-m", "docs: why\n\nOverruled:\n- INV-001 app/main.txt: the word is in a quotation.\n")
 	p.refused("The review refused the change")
 
 	p = start("review: advice\n")
@@ -574,26 +572,36 @@ func TestTheReviewIsNotGoneAround(t *testing.T) {
 		t.Fatalf("the review of a push with no pull request was not kept, or not named: %v\n%s", err, out)
 	}
 
-	// The rule is loosened, and no note says so.
+	// A rule loosened is a proposal: it refuses nothing, and it is put first
+	// for the person who approves the design.
+	p = newProjectOf(t, fmt.Sprintf(ruled, ""), "remote.git")
+	p.git("checkout", "-q", "-b", "feat/loosen-it")
 	p.write("design/DESIGN.md", strings.Replace(fmt.Sprintf(ruled, ""), "never holds the word four", "seldom holds the word four", 1))
 	p.git("add", "-A")
 	p.git("commit", "-q", "-m", "design: loosen it")
 	p.reviewSays("WEAKENED INV-001 design/DESIGN.md:14 — never has become seldom.\n\nVERDICT: FAIL\n")
-	p.refused("INV-001 is weakened, and the change's note does not name it")
+	if out, err := p.push(); err != nil || !strings.Contains(out, "the change weakens INV-001, which a person reviews") {
+		t.Fatalf("a rule weakened refused the push, or was not said: %v\n%s", err, out)
+	}
+	kept, _ = os.ReadFile(filepath.Join(p.dir, ".git", "harness-review.md"))
+	if !strings.Contains(string(kept), "This change proposes to weaken 1 rule(s) of the design. A person must review that before it is merged.") {
+		t.Fatalf("the pull request does not put the weakened rule first:\n%s", kept)
+	}
 
-	// Asked again with not a line changed, and this time the session passes it.
+	// The rule loosened beside the code that needed it loosened is not
+	// pushed at all: a change is the design's or the code's.
+	p.commit("feat: a fourth line", "one\ntwo\nthree\nfour\n")
+	p.refused("alters the design (design/DESIGN.md) and code the design accounts for (app/main.txt)")
+
+	// Code refused, asked again with not a line changed, and passed: said so.
+	p = newProjectOf(t, fmt.Sprintf(ruled, ""), "remote.git")
+	p.git("checkout", "-q", "-b", "feat/a-fourth-line")
+	p.commit("feat: a fourth line", "one\ntwo\nthree\nfour\n")
+	p.reviewSays("BREACH INV-001 app/main.txt:4 — the line adds the word four.\n\nVERDICT: FAIL\n")
+	p.refused("The review refused the change")
 	p.reviewSays("## What I read\n\nNothing is broken.\n\nVERDICT: PASS\n")
 	if out, err := p.push(); err != nil || !strings.Contains(out, "refused 1 time(s) before, and passes now with no line changed") {
 		t.Fatalf("code refused and then passed unchanged did not say so: %v\n%s", err, out)
-	}
-
-	// Weakened on the record: the note names the rule, and it is pushed.
-	p.write("design/changes/2026-01-02-seldom.md", "# Seldom\n\n## Problem\n\nINV-001 was too strict.\n\n## Plan\n\nLoosen it.\n\n## Alternatives rejected\n\nNone.\n\n## Files\n\n- design/DESIGN.md\n")
-	p.git("add", "-A")
-	p.git("commit", "-q", "-m", "docs: the note")
-	p.reviewSays("WEAKENED INV-001 design/DESIGN.md:14 — never has become seldom.\n\nVERDICT: FAIL\n")
-	if out, err := p.push(); err != nil || !strings.Contains(out, "INV-001 is weakened, as design/changes/2026-01-02-seldom.md says") {
-		t.Fatalf("a rule weakened on the record refused the push, or was not said: %v\n%s", err, out)
 	}
 }
 
@@ -641,9 +649,9 @@ func TestAnUnclearDesignIsNotPushed(t *testing.T) {
 
 	// The same text, pushed again: it passed, and it is not asked again.
 	before := p.coldreads()
-	p.write("app/main.txt", "one\ntwo\nthree\nfive\n")
+	p.write("README.md", "# work, described\n")
 	p.git("add", "-A")
-	p.git("commit", "-q", "-m", "feat: a fifth line")
+	p.git("commit", "-q", "-m", "docs: the readme")
 	if out, err := p.push(); err != nil || p.coldreads() != before || !strings.Contains(out, "not asked again") {
 		t.Fatalf("a text that passed was asked about again: %v, %d session(s) more\n%s", err, p.coldreads()-before, out)
 	}
@@ -675,4 +683,25 @@ func TestAnUnclearDesignIsNotPushed(t *testing.T) {
 	p = start("")
 	p.coldSays("I could not finish.\n")
 	p.refused("could not explain the repository")
+}
+
+// The checker runs at every commit: the hook refuses one the checker refuses,
+// without running the repository's own gate, and passes one it does not.
+func TestACommitTheCheckerRefusesIsNotMade(t *testing.T) {
+	p := newProject(t, "validate: 'false'\n")
+	hook, err := filepath.Abs(filepath.Join("hooks", "pre-commit"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.git("checkout", "-q", "-b", "feat/a-line")
+	p.write("app/main.txt", "one\ntwo\nthree\nfive\n")
+	// The gate would fail, and the hook does not run it.
+	if out, err := p.exec(p.dir, "sh", hook); err != nil {
+		t.Fatalf("a commit the checker passes was refused: %v\n%s", err, out)
+	}
+	p.write("lib/new.txt", "a file the design does not account for\n")
+	out, err := p.exec(p.dir, "sh", hook)
+	if err == nil || !strings.Contains(out, "lib/new.txt") {
+		t.Fatalf("a commit the checker refuses was let through: %v\n%s", err, out)
+	}
 }

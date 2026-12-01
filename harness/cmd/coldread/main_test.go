@@ -378,6 +378,13 @@ func TestOnlyTheChangedDocumentsAreReadAndAPassIsKept(t *testing.T) {
 		t.Fatalf("the documents the change alters: %+v, %v; want the spine of a alone", docs, err)
 	}
 
+	// A document whose lists of files and tests alone changed is not read:
+	// a change to code keeps them true.
+	write("design/DESIGN.md", strings.Replace(doc, "files: [b/**]", "files: [b/**, c/**]", 1))
+	if d, _ := changedDocs(root, base, repo); len(d) != 1 || d[0].Spine != "a" {
+		t.Fatalf("a design whose accounting alone changed is to be read cold: %+v", d)
+	}
+
 	var seen []string
 	say := "VERDICT: FAIL"
 	runner := func(model, prompt string) (string, error) {

@@ -16,13 +16,13 @@
 # the repositories nested under it: a service, say, beside the contracts
 # repository the services talk through. Such a project gets no harness of
 # its own. It uses the root's by relative path, its rules say to read the
-# root's first, its skeleton takes the root's commit convention and the
-# sections the root asks of a note, and what the root decided is cited by the
+# root's first, its skeleton takes the root's commit convention, and what
+# the root decided is cited by the
 # root's name. Bootstrap the root first, then each repository inside it.
 #
 # Otherwise it copies harness/ into the project and then adds only what is missing: a
 # design/DESIGN.md whose frontmatter accounts for every file as it stands and whose
-# every section is still a question, the first note under design/changes/,
+# every section is still a question,
 # the method's rules in CLAUDE.md, or in AGENTS.md where CLAUDE.md only points
 # at it, the CI workflow, and the git hooks. It
 # overwrites nothing that exists and commits nothing: what it did is yours to
@@ -173,7 +173,7 @@ else
     cp -R "$SRC/harness" "$T/harness"
     did wrote "harness/"
   fi
-  chmod +x "$T/harness/safe-push" "$T/harness/hooks/pre-push" "$T/harness/hooks/commit-msg" "$T/harness/hooks/install"
+  chmod +x "$T/harness/safe-push" "$T/harness/hooks/pre-commit" "$T/harness/hooks/pre-push" "$T/harness/hooks/commit-msg" "$T/harness/hooks/install"
 fi
 
 # A nested project's CI checks the root out around it, so it must know where
@@ -301,21 +301,18 @@ fi
 # The design, last, so that its frontmatter accounts for everything written above.
 # A skeleton: the frontmatter is filled from a survey of what is there, so the
 # checker passes at once; the body is questions.
-mkdir -p "$T/design/changes"
+mkdir -p "$T/design"
 if [ -f "$T/design/DESIGN.md" ]; then
   did kept "design/DESIGN.md"
 else
   go -C "$H" run ./cmd/reverse skeleton -root "$T" >/dev/null
   did wrote "design/DESIGN.md (a skeleton)"
-  for n in "$T"/design/changes/*-adopt-the-design.md; do
-    [ ! -f "$n" ] || did wrote "design/changes/$(basename "$n")"
-  done
 fi
 
 # --------------------------------------------------------------------------
 if [ "$HOOKS" -eq 1 ]; then
   if (cd "$T" && "$H/hooks/install" >/dev/null 2>&1); then
-    did installed "the pre-push and commit-msg hooks"
+    did installed "the pre-commit, pre-push and commit-msg hooks"
   else
     did skipped "the git hooks: this repository already has hooks. Run $HREL/hooks/install to see how to keep both."
   fi
@@ -326,7 +323,7 @@ echo
 go -C "$H" run ./cmd/check -root "$T" -validate=false || {
   echo
   echo "bootstrap: the checker does not pass yet. Each FAIL above is a file the design"
-  echo "           does not account for, or a note without its parts: amend design/DESIGN.md."
+  echo "           does not account for: amend files: in design/DESIGN.md."
   [ "$UPDATE" -eq 0 ] || {
     echo "           After an update, a FAIL that names a test is usually one the design cites"
     echo "           from the harness it had, which this harness holds under another name or"

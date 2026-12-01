@@ -6,7 +6,7 @@
 // what must always hold, every decision in force with its reason and what was
 // rejected, and which files realise it. Its frontmatter is the
 // small part a machine reads: the globs the code lives under, the tests that
-// must exist, the repository's own gate, and what a design note must say.
+// must exist, the repository's own gate, and the checks of its rules.
 package design
 
 import (
@@ -45,7 +45,9 @@ type Design struct {
 	// be read before every push; the only value is "required". Empty reads
 	// nothing.
 	Protection string `yaml:"protection"`
-	// Notes says what a design note under design/changes/ must carry.
+	// Notes is read by the contracts repository under a root alone: the
+	// day from which its notes list who serves each new definition. Every
+	// other repository keeps no notes, and the key is read and ignored.
 	Notes Notes `yaml:"notes"`
 	// Repos are the repositories nested under this one, which is then a
 	// root: the map. sync reads it, and the checker holds the disk to it.
@@ -312,19 +314,17 @@ type RepoEntry struct {
 	Status string `yaml:"status"`
 }
 
-// Notes are the rules a design note is held to.
+// Notes is what a contracts repository's frontmatter says of its notes.
 type Notes struct {
-	// From is the first date, YYYY-MM-DD, a note is held to the rules. A note
-	// dated before it is never reread: the rules bind what is written after
-	// they exist. Empty binds every note.
+	// From is the first date, YYYY-MM-DD, a note is held to listing who
+	// serves what it adds. A note dated before it is never reread. Empty
+	// binds every note.
 	From string `yaml:"from"`
-	// Sections are the headings every bound note carries, each with
-	// something under it. Empty means DefaultSections.
+	// Sections was the headings every note carried, when every change had a
+	// note. It is read so that a design that still has it parses, and
+	// ignored.
 	Sections []string `yaml:"sections"`
 }
-
-// DefaultSections are the four parts of a design note.
-var DefaultSections = []string{"Problem", "Plan", "Alternatives rejected", "Files"}
 
 // Repo is everything a harness command knows about one repository.
 type Repo struct {

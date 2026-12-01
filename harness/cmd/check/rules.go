@@ -435,7 +435,7 @@ func (r *Result) Markdown(repo *design.Repo) string {
 		verdict = "is refused"
 	}
 	fmt.Fprintf(&b, "## The design's checker: %s %s\n\n", repo.Name, verdict)
-	fmt.Fprintf(&b, "%d files accounted for, %d not; %d notes held to their parts.\n\n", r.Claimed, len(r.Orphans), r.Notes)
+	fmt.Fprintf(&b, "%d files accounted for, %d not.\n\n", r.Claimed, len(r.Orphans))
 	if len(r.Rules) > 0 {
 		b.WriteString("| Rule | Check | State | New | Known | Mended here | Added to the list here |\n|---|---|---|---|---|---|---|\n")
 		for _, l := range r.Rules {

@@ -1,0 +1,29 @@
+#!/bin/sh
+# The checker, at every commit.
+#
+# Code is held to the design a person approved, and the sooner a commit that
+# breaks it is refused the less is built on it. This runs what the push runs,
+# without the repository's own gate (validate:), which is the project's tests
+# and belongs to the push: a file the design does not account for, a breach
+# of a rule that has a check, a change that alters the design together with
+# code. The review by a model is at the push.
+#
+# Installed with the other hooks by the harness's hooks/install: it acts on
+# the repository it runs in and finds the harness from its own path.
+set -e
+
+# The harness is a module of its own, whatever workspace the project has.
+export GOWORK=off
+
+root="$(git rev-parse --show-toplevel)"
+harness="$(cd "$(dirname "$0")/.." && pwd)"
+
+# A repository with no design yet has nothing to be held to.
+[ -f "$root/design/DESIGN.md" ] || exit 0
+
+if ! command -v go >/dev/null 2>&1; then
+  echo "harness: the Go toolchain is not installed; the checker cannot run" >&2
+  exit 1
+fi
+
+exec go -C "$harness" run ./cmd/check -root "$root" -validate=false

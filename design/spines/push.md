@@ -21,6 +21,7 @@ tests:
   - TestAPushIsRefusedWhileTheServersProtectionLacksSomething
   - TestTheReviewIsNotGoneAround
   - TestAnUnclearDesignIsNotPushed
+  - TestACommitTheCheckerRefusesIsNotMade
 ---
 
 # push

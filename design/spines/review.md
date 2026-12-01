@@ -3,7 +3,7 @@
 # said once, in design/DESIGN.md under spines:. These tests must exist in the
 # area's own test files.
 tests:
-  - TestARuleWeakenedRefusesUnlessTheChangesNoteNamesIt
+  - TestARuleWeakenedIsPutBeforeAPersonAndRefusesNothing
   - TestAPullRequestIsReviewedOnlyWhereItRecordsAReviewOfItsHead
   - TestCodeRefusedAndThenPassedUnchangedSaysSo
   - TestTheKeptCasesWereTriedOnThisPromptAndModel

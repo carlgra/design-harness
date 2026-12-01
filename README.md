@@ -2,8 +2,9 @@
 
 A tool for writing down a codebase's design and architecture and enforcing them: the
 rules a project is governed by, in one format, with a machine that holds the code to
-them. It is made for codebases that agents work on, where the design is the source and
-the code is derived from it.
+them. It is made for codebases that agents work on. It acts as an architecture and
+design review board that reads every change; it is not a way of specifying each change
+before it is built.
 
 **A design holds what must be governed, and nothing else.** The architecture, the rules
 that must always hold, the decisions in force. It is not a description of the code and
@@ -17,9 +18,9 @@ place a rule is written, and every project holds its standards in the same shape
 force with its reason and what was rejected, and which files realise it. A checker refuses
 any push in which the code and the document disagree.
 
-**A cold read tests it.** A session with no memory is handed that document, and only that
-document, and asked to explain the repository and to build a change from it. What it
-cannot do, the document does not say.
+**A cold read tests it.** When the design changes, a session with no memory is handed
+the changed document, and only that, and asked to explain the repository from it. What
+it cannot explain, the document does not say, and the change is not pushed.
 
 Everyone who arrives later, a new colleague or tomorrow's agent session, starts with no
 memory too. The method is a way of making sure the design holds what they will need.
@@ -33,7 +34,6 @@ machine reads:
 your-project/
   design/
     DESIGN.md          the design of this repository: its rules, its decisions, and the part a machine reads
-    changes/           one short note per change: problem, plan, alternatives, files
   harness/             the checker, the scripts and the hooks, copied in
   CLAUDE.md            the method's rules for an agent, then the project's own
   src/ ...             the code, every file of it under a path the design lists
@@ -142,7 +142,7 @@ below.
 bootstrap            adopt the method in a project that already exists
 harness/             everything that is copied into a project
   FRAMEWORK.md       the method, in full: read this first
-  cmd/check          the checker: files accounted for, named tests exist, ids land, notes have their parts,
+  cmd/check          the checker: files accounted for, named tests exist, ids land, a change is the design's or the code's,
                      and every rule with a check is kept, apart from the breaches recorded as known;
                      -for <path> names the documents to read before changing it
   cmd/backtest       try the design against the history: which past changes a rule would have refused,
@@ -155,8 +155,8 @@ harness/             everything that is copied into a project
   cmd/branch         is a name a change branch's: feat/ or fix/, or the pattern the design gives
   cmd/sync           at a root: clone and fetch the repositories its design lists
   safe-push          the one way a branch is pushed: check, cold read of a changed design, review against the design, push, open the pull request
-  hooks/             pre-push and commit-msg, and their installer
-  templates/         the design, a change note, CLAUDE.md, the CI workflow
+  hooks/             pre-commit, pre-push and commit-msg, and their installer
+  templates/         the design, a spine, CLAUDE.md, the CI workflow
   review/            what the reviewing session is told, and its settings
   coldread/          the two prompts and their settings
   reverse/           the reverse-engineering prompt and its settings
@@ -177,7 +177,7 @@ design-harness/bootstrap /path/to/your/project
 
 Bootstrap copies `harness/` into the project and adds only what is missing: a
 `design/DESIGN.md` whose frontmatter accounts for every file as it stands and whose every
-section is still a question, the first change note, the method's rules in `CLAUDE.md`
+section is still a question, the method's rules in `CLAUDE.md`
 (after whatever is already there), a CI workflow, and the git hooks. It overwrites nothing
 and commits nothing. When it finishes, the checker passes.
 
@@ -232,8 +232,7 @@ design-harness/bootstrap ~/code/project/billing
 
 Bootstrap sees that `billing` sits under a root and adopts it as nested. It copies no
 second harness: `billing` runs the root's as `../harness`. Its `CLAUDE.md` says to read
-the root's rules first, its design skeleton takes the root's commit convention and note
-sections and says how the root's decisions are cited (`project/ADR-0004`), and its CI
+the root's rules first, its design skeleton takes the root's commit convention and says how the root's decisions are cited (`project/ADR-0004`), and its CI
 checks the root out around it. The drafting session for `billing` is handed the root's
 design, and told that the definitions live in `contracts`. Bootstrap then prints the
 entry to add to the root's map, the `repos:` list in its design:
@@ -268,9 +267,15 @@ write the design first, then the code it describes.
 
 ```
 go -C harness run ./cmd/check                 # does the code still agree with the design
-cp harness/templates/change.md design/changes/$(date +%F)-what-changes.md
-                                              # every change starts with a note: problem, plan, alternatives, files
-harness/safe-push                             # check, read a changed design cold, review, push, open the pull request; a person merges
+harness/safe-push                             # check, review against the design, push, open the pull request; a person merges
+```
+
+A change to the design itself, a rule or a decision added, changed or removed, is
+proposed in a pull request of its own, with no code in it. A person approves it, and
+code is written against it afterwards. The checker refuses a change that alters both.
+
+```
+harness/safe-push                             # the same door: the changed design is read cold, and what it weakens is said first
 ```
 
 A rule the code is to be held to is stated in the design and given a check. Try it
@@ -334,9 +339,9 @@ It helps to say what you ran and what it printed, what you expected instead, and
 kind of project it was: one repository or several, roughly how large, in what language.
 Leave out anything private; a description is enough.
 
-Pull requests are welcome too. This repository works by its own method, so a change
-starts with a short note under `design/changes/` and ends with `design/DESIGN.md` saying
-what is now true; `harness/FRAMEWORK.md` says how. For anything more than a small fix,
+Pull requests are welcome too. This repository works by its own method, so a change to
+what the design decides is proposed on its own, and code follows once it is merged;
+`harness/FRAMEWORK.md` says how. For anything more than a small fix,
 an issue first saves you the work if the answer is no.
 
 ## Licence

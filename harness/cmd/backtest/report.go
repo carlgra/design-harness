@@ -226,7 +226,7 @@ func clip(s string, n int) string {
 	return s
 }
 
-// Markdown is the report as a pull request or a design note carries it.
+// Markdown is the report as a pull request carries it.
 func (r Report) Markdown() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Backtest of the design: %s\n\n%s.\n\n", r.Repo, r.span())

@@ -57,7 +57,7 @@ type Kept struct {
 }
 
 // changedDocs are the design documents that differ between base and the
-// working tree's HEAD and still exist: the design, and each spine the design
+// working tree's HEAD in what a person approved, and still exist: the design, and each spine the design
 // names. A spine the design does not name is the checker's to refuse.
 func changedDocs(root, base string, repo *design.Repo) ([]Reading, error) {
 	out, err := exec.Command("git", "-C", root, "diff", "--name-only", base, "HEAD", "--", design.DocPath, design.SpinesDir).Output()
@@ -66,7 +66,14 @@ func changedDocs(root, base string, repo *design.Repo) ([]Reading, error) {
 	}
 	var docs []Reading
 	for _, p := range strings.Fields(string(out)) {
-		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(p))); err != nil {
+		now, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p)))
+		if err != nil {
+			continue
+		}
+		// A document whose lists of files and tests alone changed is as a
+		// person approved it: a change to code keeps those lists true, and is
+		// not held up by a reading of words it did not write.
+		if was, err := exec.Command("git", "-C", root, "show", base+":"+p).Output(); err == nil && design.Essence(string(was)) == design.Essence(string(now)) {
 			continue
 		}
 		if p == design.DocPath {
@@ -255,7 +262,10 @@ func changedMarkdown(repo, mode string, docs []Reading, stood bool) string {
 	order := append([]Reading(nil), docs...)
 	sort.SliceStable(order, func(i, j int) bool { return rank(order[i]) < rank(order[j]) })
 	for _, d := range order {
-		if d.Skipped != "" || d.Kept || strings.TrimSpace(d.Reply) == "" {
+		// What a session said of a document that passed is not kept here:
+		// a pull request's description has a limit, and a change to several
+		// documents went past it. A failure is given whole.
+		if d.Skipped != "" || d.Pass || strings.TrimSpace(d.Reply) == "" {
 			fmt.Fprintf(b, "- **%s**\n", d.headline())
 			continue
 		}

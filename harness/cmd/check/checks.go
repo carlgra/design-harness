@@ -30,10 +30,6 @@ type Result struct {
 	Claimed  int
 	InSpines int // of Claimed, those an area holds
 	Orphans  []string
-	Notes    int
-	// Overrules is how many findings of the review the notes let stand, and
-	// Overruling how many notes do: how often the review is overruled.
-	Overrules, Overruling int
 	// Warnings are what the run says and does not refuse: a rule's breach
 	// before its day, a document over its size, a replaced document still
 	// there.
@@ -66,8 +62,8 @@ func (r *Result) report(w io.Writer, repo *design.Repo) {
 	for _, sp := range repo.Spines {
 		tests += len(sp.Tests)
 	}
-	fmt.Fprintf(w, "harness: %s: %d files accounted for, %d not; %d tests named; %d notes held to their parts\n",
-		repo.Name, r.Claimed, len(r.Orphans), tests, r.Notes)
+	fmt.Fprintf(w, "harness: %s: %d files accounted for, %d not; %d tests named\n",
+		repo.Name, r.Claimed, len(r.Orphans), tests)
 	if len(repo.Spines) > 0 {
 		fmt.Fprintf(w, "harness: %d spine(s), holding %d of those files; the rest are the design's own\n", len(repo.Spines), r.InSpines)
 	}
@@ -119,15 +115,10 @@ func runChecksOn(repo *design.Repo, today time.Time) *Result {
 	checkSizes(repo, res)
 	checkReplaced(repo, res)
 	checkHeld(repo, res)
-	if notes, err := readNotes(repo.Root); err != nil {
-		res.fail("%s: %v", ChangesDir, err)
-	} else {
-		checkNotes(notes, repo.Design.Notes, res)
-		for _, n := range notes {
-			if o := len(design.Overrules(n.Body)); o > 0 {
-				res.Overrules += o
-				res.Overruling++
-			}
+	checkSeparate(repo, res)
+	if env.Role != "contracts" {
+		if notes, _ := readNotes(repo.Root); len(notes) > 0 {
+			res.Notices = append(res.Notices, fmt.Sprintf("%s holds %d note(s), and notes are no longer read: the record of a change to the design is its commit message. They can be removed; git keeps them", ChangesDir, len(notes)))
 		}
 	}
 	return res

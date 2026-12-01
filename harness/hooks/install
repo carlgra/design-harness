@@ -1,6 +1,6 @@
 #!/bin/sh
-# Run once per clone, so that the checker runs before every push and a
-# commit's subject is checked as it is written. The hooks are the harness's
+# Run once per clone, so that the checker runs at every commit and before
+# every push, and a commit's subject is checked as it is written. The hooks are the harness's
 # own, pointed at by relative path, which git accepts; so the harness may be
 # this repository's or one above it that several repositories share.
 #
@@ -38,6 +38,7 @@ if [ "${1:-}" != "--force" ] && [ "$current" != "$rel/hooks" ]; then
   if [ -n "$inuse" ]; then
     echo "harness: this repository already has hooks ($inuse)." >&2
     echo "         Installing would switch them off. Either call the harness's from yours:" >&2
+    echo "             $rel/hooks/pre-commit" >&2
     echo "             $rel/hooks/pre-push    (git's stdin and arguments passed through)" >&2
     echo "             $rel/hooks/commit-msg  \"\$1\"" >&2
     echo "         or replace yours:  $rel/hooks/install --force" >&2
@@ -46,7 +47,7 @@ if [ "${1:-}" != "--force" ] && [ "$current" != "$rel/hooks" ]; then
 fi
 
 git -C "$root" config core.hooksPath "$rel/hooks"
-chmod +x "$harness/hooks/pre-push" "$harness/hooks/commit-msg" "$harness/hooks/install" "$harness/safe-push"
+chmod +x "$harness/hooks/pre-commit" "$harness/hooks/pre-push" "$harness/hooks/commit-msg" "$harness/hooks/install" "$harness/safe-push"
 
-echo "harness: pre-push and commit-msg hooks installed (core.hooksPath = $rel/hooks)"
+echo "harness: pre-commit, pre-push and commit-msg hooks installed (core.hooksPath = $rel/hooks)"
 echo "harness: push with $rel/safe-push; nothing reaches main except through a pull request"

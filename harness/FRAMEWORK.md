@@ -9,9 +9,14 @@ This is a way of writing down a codebase's design and architecture and enforcing
 the rules it is governed by, in one format, with a machine that holds the code to them.
 
 An agent writes most of the code now. The judgments that used to be left in the code, and
-in the heads of the people who wrote it, are lost every time a session ends. So they are
-written down first, in one document per repository, and the code is derived from it.
-Design is the new code.
+in the heads of the people who wrote it, are lost every time a session ends. So the ones
+that govern the codebase are written down, in one document per repository, and every
+change is held to them.
+
+It works as an architecture and design review board does: it reads every change against
+what has been decided and refuses one that breaks it. It is not a way of specifying
+each change before it is built. Once a project is established its design changes
+seldom, and nearly every change is code within it, which needs no document of its own.
 
 Two things keep that honest.
 
@@ -20,11 +25,10 @@ for, how it works, what must always hold, every decision in force with its reaso
 what was rejected, and which files realise it. It is current state. A machine, the
 checker, holds the code to it on every push.
 
-**A cold read tests it.** A session with no memory is handed the document, and
-only the document, and asked to explain the repository and to build a change from it.
-What it cannot do, the document does not say. That is the test of whether the design
-holds the right things: everyone who arrives later, person or agent, starts with no
-memory too.
+**A cold read tests it.** When the design changes, a session with no memory is handed
+the changed document, and only that, and asked to explain the repository from it. What
+it cannot explain, the document does not say, and the change is not pushed. Everyone
+who arrives later, person or agent, starts with no memory too.
 
 ## What is where
 
@@ -34,7 +38,6 @@ CLAUDE.md            how an agent works here: the rules, and the project's own
                      (in AGENTS.md, where CLAUDE.md only points at it)
 design/DESIGN.md     the design, with its frontmatter
 design/spines/       in a large repository: one document per area of the code, its spine
-design/changes/      one short note per change: problem, plan, alternatives, files
 harness/             the checker, the cold read, the reverse command, the push script, the hooks, this file
                      (in a repository nested under a root, the root's: ../harness)
 <code>               the project itself
@@ -52,7 +55,7 @@ One file. Its sections, in order:
 | Principles | The few rules of thumb every decision refers back to, each citing the decision that set it. |
 | What must always hold | The invariants, each with an id and what proves it. |
 | What no machine proves yet | Each invariant held only by a person reading: how it is held today, what would prove it, what makes that due. |
-| How a change lands | The path from a note to `main`. |
+| How a change lands | The path of a change to code, and of a proposal to change the design. |
 | Decisions | Every decision in force: what, why, and the alternatives rejected. |
 | Files | Every path the frontmatter accounts for and what it is for; then each path a fault would travel and the test that walks it. |
 
@@ -91,7 +94,7 @@ How it is written:
   nobody can reconstruct from the code. A decision without them is a description.
 - **Not everything is a decision.** A decision is recorded when something is newly
   decided, reversed or renamed. A change within the decisions in force, even a product
-  choice, is a note and a pull request.
+  choice, is code and a pull request.
 - **An invariant says what proves it.** A named test, the checker, a constraint in a
   schema, a CI step; or, honestly, `read at review`. Every one that only a person holds
   has a row under *What no machine proves yet* with a destination and a trigger. A gap
@@ -115,9 +118,6 @@ validate: make test    # the repository's own gate, run after the checks pass (o
 commits: conventional  # a commit's subject is a Conventional Commit (optional)
 branches: '[A-Z]+-[0-9]+/.+'  # how a change branch is named, if not feat/ or fix/ (optional)
 protection: required   # the server's protection of main is read before every push (optional)
-notes:                 # what a note under design/changes/ carries
-  from: 2026-01-31     #   notes dated before this are never reread
-  sections: [Problem, Plan, Alternatives rejected, Files]
 rules:                 # the check of a rule this document states (optional); see below
   - id: INV-002
     files: ['src/**']
@@ -134,8 +134,6 @@ replaces:              # documents the design took its rules from, to be retired
 
 `README.md`, `CLAUDE.md`, `AGENTS.md`, `LICENSE`, `.gitignore` and `.gitattributes` at the
 root need no entry, and nothing under `design/` does. What git ignores is not looked at.
-A repository asks more of its notes by adding a heading to `sections:`, for instance
-`What existing data changes meaning` where a change can alter what stored data means.
 `branches:` is a regular expression, and a change branch's whole name must match it: the
 one above accepts `SHOP-12/a-fourth-line` and refuses `feat/a-fourth-line`. `safe-push`
 pushes a branch named so and no other. Work it finds on `main` or a stray branch it moves
@@ -302,7 +300,9 @@ that belongs in the design.
    *(where the design defines areas)* an area with no spine or a spine with no area, a
    file under two areas, a test a spine names that is not in its area, and a citation of
    another document's id that the document does not define;
-4. a note, dated from `notes: from:`, that lacks one of its sections or leaves one empty;
+4. a change that alters the design together with code: the text of the design or a
+   spine, or any key of their frontmatter but `files:` and `tests:`, changed beside a
+   file the design accounts for;
 5. *(where a rule has a check)* a breach that is not on the rule's list, from the rule's
    day; an entry of the list that is mended and still listed; and a check that names an
    id its document does not define.
@@ -311,8 +311,9 @@ It says, and does not refuse: a breach before its rule's day, a document over `s
 lines where the design sets itself one (the method sets none), an entry added to a list of known breaches in
 this change, and a document under `replaces:` that is still on disk.
 
-Then it runs `validate:`. There are always two fixes: amend the design, or change the
-code.
+Then it runs `validate:`. The fix is to change the code; or, where it is the design that
+is wrong, to propose a change to it on its own. The lists that account for the code,
+`files:` and `tests:`, are kept true with the code.
 
 It also says two things without refusing: how many places a design still says
 `TODO(design)`, and, under a root, that the contracts rules are off when no entry of
@@ -327,21 +328,41 @@ is sometimes wrong is switched off.
 
 ## How a change lands
 
-1. **Run the checker, then read the design** for the part you are about to change. If
-   what you need is not there, that is the first thing to fix.
-2. **Write the note.** `design/changes/<date>-<slug>.md`, from
-   `harness/templates/change.md`: the problem, the plan, the alternatives rejected, and
-   the files to change and why. Short. It is kept.
-3. **Branch.** `feat/<what>` or `fix/<what>`, or as the frontmatter's `branches:` says.
+The design is what has been decided. People approve a change to it; the harness holds
+the code to it. So a change is one of two kinds, and never both.
+
+**A change to code** is nearly every change.
+
+1. **Read the design** for the part you are about to change, and the spine of its area.
+   `go -C harness run ./cmd/check -for <path>...` names them.
+2. **Branch.** `feat/<what>` or `fix/<what>`, or as the frontmatter's `branches:` says.
    Never commit on `main`.
-4. **Make the design say what will be true**, then make the code agree with it. A new file
-   goes under a glob in `files:`. A new rule gets an invariant and the test that proves
-   it, named in `tests:`.
-5. **Push through the one door**, `harness/safe-push`. It refuses `main`, runs the
-   checker, has each design document the change alters read cold, has the change
-   reviewed against the design, pushes the branch and opens the pull request with both
-   in it. Never type `git push`.
-6. **A person merges.** CI ran the checker again; `main` is protected behind it.
+3. **Write the code**, keeping the rules. The checker runs at every commit. A new file
+   goes under a glob in `files:`, and a new test a rule names goes in `tests:`; nothing
+   else of the design changes, and nothing is written to describe the change.
+4. **Push through the one door**, `harness/safe-push`. It refuses `main`, runs the
+   checker, has the change reviewed against the design, pushes the branch and opens the
+   pull request with the review in it. Never type `git push`.
+5. **A person merges.** CI ran the checker again; `main` is protected behind it.
+
+**A change to the design** is a proposal: a rule or a decision added, changed, weakened
+or removed, an area's boundary moved, a setting in the frontmatter changed. Once a
+project is established these are rare, and they are what people are there to decide.
+
+1. **Branch, and change the design and nothing else.** Say what will be true: a new rule
+   gets an invariant, and what will hold it, a check under `rules:` or the name of the
+   test that will prove it. Say why in the commit message.
+2. **Push it with `harness/safe-push`.** The checker refuses it if it alters code as
+   well. Each document it alters is read by a session with no memory, and one that
+   cannot be explained is not pushed. The review lists, first in the pull request, each
+   rule it weakens, and any code that already breaks a rule it adds; for those, the
+   design says so in its table of what no machine proves yet, or the rule is adopted
+   with its known breaches (`check -known`).
+3. **A person reads it, reasons about it and merges it.** Nothing in the harness
+   approves a change to the design. Require that approval on your server: a required
+   review on the default branch, and where the server has it, a rule naming who must
+   approve a change under `design/`.
+4. **Then the code**, as above, against the design as merged.
 
 ### The review of every change
 
@@ -355,23 +376,18 @@ FAIL  checkout/INV-014: src/checkout/retry.ts:35: retries a charge on a conflict
 review: REFUSED. The change breaks a rule the design states.
 ```
 
-There are three ways on, and no flag that skips it:
-
-- **Change the code.**
-- **Amend the rule**, in the design, in the same change, with the reason. Whoever merges
-  reads that.
-- **Overrule the finding**, where the review is wrong: add it to the change's note under
-  a heading `Overruled`, as `- INV-014 src/checkout/retry.ts: why it is not a breach`.
-  It then stands on the record. An item with no reason overrules nothing.
+There is one way on, and no flag that skips it: **change the code** so that it keeps
+the rule. Nothing the author of a change writes lets a finding stand. Where the rule
+itself is wrong, or says something other than what was meant, propose a change to it on
+its own; a person decides, and the code follows.
 
 The review also says, without refusing, what the change decides that the design does
-not state (`the design does not say this`), which is the cue to add it, and what it
+not state (`the design does not say this`), which is the cue to propose it, and what it
 could not tell (`unsure`).
 
-A change to the design is reviewed too, with or without code. A rule the change
-removes, narrows or gives an exception to is refused unless the change's note names the
-rule: write in the note which rule is weakened and why, and it is pushed, with the
-weakening put first in the pull request for whoever merges.
+A change to the design is reviewed too. Each rule it removes, narrows or gives an
+exception to is put first in the pull request, for the person who approves it; that
+refuses nothing.
 
 `safe-push` reviews what it pushes. What stops a change that never came through it is a
 step in your CI, and that step is yours to wire, because it depends on your server and
@@ -387,7 +403,7 @@ names them in a comment:
   push with `--no-pr`: the review is kept at `.git/harness-review.md`, and you put it in
   the pull request you open.
 
-The review also says, first, when findings were overruled, when the
+The review also says, first, when the
 session was run by something other than the `claude` tool, and when the same code was
 refused before it passed.
 
@@ -458,7 +474,7 @@ is refused, or `off`. Try it on your own design before relying on it:
 `go -C harness run ./cmd/coldread -only comprehension`, and with `-spine <area>`.
 
 **Asked by hand** it is advice: both questions, of a draft during adoption or of a
-change before it is built, `-change-file design/changes/<the note>.md` for readiness.
+change before it is built, `-change "what the change does"` for readiness.
 Then a document that is not yet a design is refused before any session is started: a
 skeleton nobody has drafted, one whose frontmatter accounts for no files, or one with no
 section for what must always hold, for decisions or for files. A draft with
@@ -492,9 +508,9 @@ under `replaces:`, and ends with what it took from each and what it left, kept i
 `design/replaces.md`. Adoption is finished when a person has checked that list, retired
 each old document or cut it down to what the design does not hold, and emptied
 `replaces:`; until then the checker names every one still there. The same holds for a
-practice of writing a proposal for each change: from `notes: from:` the record of a
-change is its note under `design/changes/`, and the adoption note says what it
-replaces.
+practice of writing a proposal document for each change to the architecture: a
+proposal is now a pull request that changes the design, and the documents it used to
+produce are retired with the rest.
 
 `reverse prompt` prints what the drafting session is handed, to give to an agent of your
 own instead.
@@ -507,9 +523,8 @@ cannot see why, or what else was considered. So a reason no file states ends
 comprehension: if a session with no memory can explain the repository from the document,
 the design holds enough.
 
-Adopting the method is itself a change, so it has a note: bootstrap writes
-`design/changes/<date>-adopt-the-design.md`, and the rules for notes begin that day.
-Nothing written before is reread.
+Adopting the method writes no record of itself into the repository: the pull request
+that adopts it says what was adopted.
 
 ## Several repositories under one root
 
@@ -583,7 +598,7 @@ project/               the root: its own repository
   order: the server's test first, then the definition; or the definition as a draft
   pull request until the server is ready. Definitions are read from `.proto` files.
 - **What the root's frontmatter asks of every repository is written into each.** A nested
-  repository's `commits:` and `notes:` are its own lines, taken from the root's when it
+  repository's `commits:` is its own line, taken from the root's when it
   adopted the method. Nothing is inherited at check time, so a design always says what
   binds its repository.
 

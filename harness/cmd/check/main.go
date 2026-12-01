@@ -2,7 +2,7 @@
 // spine of each area it defines: that every source file is under a path the
 // design accounts for, and under one area at most, that every test the design names exists, that every decision
 // and invariant id is defined once and every one cited is defined, and that
-// every design note carries its parts. Then it runs the repository's own
+// a change alters the design or the code and never both. Then it runs the repository's own
 // gate, if the design declares one.
 //
 //	go -C harness run ./cmd/check
