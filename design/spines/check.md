@@ -65,10 +65,10 @@ also alters a file the design accounts for, it refuses, and says to propose the 
 to the design on its own. It is compared as a list of known breaches is (INV-025):
 with the commit the branch left the default branch at, or `HARNESS_BASE`.
 
-**`notes:`** is read only in the contracts repository under a root, where `from:` is
-the day its notes are held to listing who serves each definition (roots/ADR-0010).
-Elsewhere no note is read, and a repository that still has `design/changes/` is told
-it may remove it (ADR-0008).
+**`notes:`** is a key no longer read. No note is read anywhere, and a repository that
+still has `design/changes/` is told it may remove it (ADR-0008); a contracts
+repository whose notes list who serves a definition is told to move that list to its
+one file first (roots/ADR-0010).
 
 **`rules:`** gives a rule a check (ADR-0015, INV-023). An entry names the `id:` of the
 rule and one of four kinds: `forbid:`, a regular expression no line may match;

@@ -34,17 +34,30 @@ The one door to the default branch: safe-push, the hooks, branch names, subjects
 - `harness/safe-push` is the one way a branch is pushed (ADR-0006). Run with no option
   it pushes the current branch and opens the pull request; `--no-pr` pushes only,
   `--draft` opens a draft, and `--tag NAME...` tags the default branch's tip as merged
-  and pushes the tags. Before it pushes it requires a clean tree and a branch that
-  merges cleanly into the remote's default branch, runs the checker, has each design
+  and pushes the tags. `--into BRANCH` names the branch the change is headed for, where
+  that is not the default branch; it is one the design protects (INV-041). Before it
+  pushes it requires a clean tree and a branch that merges cleanly into the branch it
+  is headed for, runs the checker, has each design
   document the change alters read cold (coldread/ADR-0003), checks the title
   (ADR-0007) and runs `cmd/protection` (ADR-0011); any refusal pushes nothing. It pushes
   with `--force-with-lease`. A branch whose remote is already merged is treated as a
   stray one: new work on it is moved. Where stray work cannot be given a name the
   design's pattern accepts, it refuses before anything is moved.
 
+- **`protected:`** in the frontmatter lists the branches, beside the default branch,
+  that are merged into and never pushed to: names, or patterns in which `*` stands for
+  any run of characters, `release/*` for instance. A change headed for one is compared
+  with it in every place a change is compared with the default branch: the merge that
+  must be clean, the checker's comparisons (the base is handed to it as
+  `HARNESS_BASE`), the documents read cold, the change the review reads, the server's
+  protection that is read, and the pull request's base. The design it is held to is
+  that branch's. A protected branch is never a change branch, whatever `branches:`
+  says. In CI the base of a pull request is the server's to give: the workflow hands
+  it to the checker as `HARNESS_BASE`.
+
 - The hooks: `pre-commit` runs the checker without the repository's own gate and
   refuses the commit where it fails (design-harness/INV-040), `pre-push` refuses a push
-  to `main` and runs the checker, `commit-msg` runs `cmd/subject`, and `install` points
+  to the default branch or to a branch the design protects and runs the checker, `commit-msg` runs `cmd/subject`, and `install` points
   `core.hooksPath` at them (ADR-0006).
 
 - `cmd/subject` says whether a subject is a Conventional Commit. The frontmatter key
@@ -88,6 +101,13 @@ The one door to the default branch: safe-push, the hooks, branch names, subjects
   TestABranchIsNamedAsTheDesignAsksAndStrayWorkIsMovedOnlyToSuchAName`; where the frontmatter asks, the server's
   protection is read before every push, `test:
   TestAPushIsRefusedWhileTheServersProtectionLacksSomething`)*
+- **INV-041** — A change is held to the design of the branch it is headed for, and
+  nothing is pushed straight to that branch: the default branch, and every branch the
+  design lists under `protected:`. `safe-push` compares, reviews and opens the pull
+  request against the branch named with `--into`, the default branch where none is
+  named; it refuses a branch that is neither; and the `pre-push` hook refuses a push to
+  any of them. *(`test: TestAChangeHeadedForAProtectedBranchIsHeldToThatBranch`,
+  `test: TestAProtectedBranchIsNeverPushedTo`)*
 - **INV-013** — The commit convention binds only a repository whose frontmatter asks for it.
   *(`test: TestTheConventionBindsOnlyARepositoryWhoseDesignAsksForIt`, `test:
   TestASubjectThatIsNotConventionalIsRefused`)*
@@ -115,6 +135,12 @@ pattern under `branches:`, and then it is a name that matches the pattern. The `
 checker, and the `pre-commit` hook runs the checker at every commit. A person merges. `hooks/install` refuses to replace hooks a repository already
 uses, and says how to call these from them.
 
+A repository that releases from more than one long-lived branch lists the others under
+`protected:`. Until 2026-12-01 everything was compared with the default branch alone,
+so a fix headed for a release branch was read as every commit that branch has, was
+opened against the wrong branch, and could be pushed straight to it; a rule could be
+broken there and nobody told.
+
 One door because an agent that is told "never push to main" forgets, and one that can
 only push through a script that refuses does not need to remember.
 
@@ -127,6 +153,11 @@ is written where the repository's other rules are.
 
 #### Alternatives rejected
 
+- **Work out the branch a change is headed for** from where it was cut. A branch cut
+  from a release line that has since been merged forward shares history with both, and
+  a guess that reviews against the wrong one says nothing is wrong. It is named.
+- **Let `--into` name any branch.** A change stacked on another change is then reviewed
+  as the top of the stack only, and merges into a branch nothing protects.
 - **Rely on branch protection alone.** It refuses at the server, minutes later, after
   the wrong thing has been pushed; and it is a setting someone can turn off.
 - **Let the hook open the pull request.** A hook that reaches a server on every push is
