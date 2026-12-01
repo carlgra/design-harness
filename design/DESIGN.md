@@ -278,7 +278,9 @@ critical rules that keep the overall design good.
   area, which change when a file or a test is added and decide nothing. A change that
   alters anything else of them together with a file the design accounts for is refused
   at the commit and at the push, so that code is only ever held to a design a person
-  has already approved. *(the checker, `test:
+  has already approved. Where the branch a change is headed for has no design yet,
+  nothing is approved and nothing is compared: adopting the method adds the design and
+  the harness in one change. *(the checker, `test:
   TestAChangeAltersTheDesignOrTheCodeAndNeverBoth`)*
 - **INV-040** — The checker runs at every commit as well as at every push: the
   `pre-commit` hook runs it, without the repository's own gate, and refuses the commit

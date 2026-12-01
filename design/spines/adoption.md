@@ -145,7 +145,8 @@ hooks, and runs the checker. Each step is skipped when the thing is already ther
   harness alone, or, adopted under a root, with the root's and no copy (roots/INV-016); the
   one exception is a repository merged contracts already name as a server, which is
   refused until it names its tests (roots/INV-018). With `--update`, and only then, it replaces what is the harness's:
-  `harness/`, less the project's two settings files, and the method's rules between
+  `harness/`, less the project's two settings files, `harness/coldread/coldread.yaml` and
+  `harness/reverse/reverse.yaml`, and the method's rules between
   their marks in the rules file; and nothing else.
   *(`test: TestBootstrappingAnExistingProjectLeavesItPassingAndOverwritesNothing`,
   `test: TestAnUpdateReplacesTheHarnessAndTheRulesAndNothingOfTheProjects`, `test:
