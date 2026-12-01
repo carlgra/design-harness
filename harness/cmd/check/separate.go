@@ -84,6 +84,22 @@ func changedSince(root, commit string) []string {
 	return out
 }
 
+// changedDesign reports whether the working tree's design differs from the
+// last commit's, or the last commit altered it: all that can be told of a
+// change in a clone without the commit it branched from.
+func changedDesign(root string) bool {
+	for _, args := range [][]string{
+		{"status", "--porcelain", "--", design.DocPath, design.SpinesDir},
+		{"diff", "--name-only", "HEAD^", "HEAD", "--", design.DocPath, design.SpinesDir},
+	} {
+		out, err := exec.Command("git", append([]string{"-C", root}, args...)...).Output()
+		if err == nil && strings.TrimSpace(string(out)) != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // checkSeparate refuses a change that alters the design together with code
 // the design accounts for. It compares with the commit the branch left the
 // default branch at, as a list of known breaches is compared. A repository
@@ -92,6 +108,12 @@ func changedSince(root, commit string) []string {
 func checkSeparate(repo *design.Repo, res *Result) {
 	base := baseOf(repo.Root)
 	if base == "" {
+		// Where there is somewhere this is pushed to and the commit it
+		// branched from is not in this clone, what was approved cannot be
+		// read, and that is refused, not passed.
+		if hasRemote(repo.Root) && changedDesign(repo.Root) {
+			res.fail("the design cannot be compared with the default branch: the commit this change branched from is not in this clone, so a change to the design beside code would go unseen. Fetch the whole history (in CI, a checkout with fetch-depth: 0), or set HARNESS_BASE to the default branch")
+		}
 		return
 	}
 	at := func(p string) (string, bool) {

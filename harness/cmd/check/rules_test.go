@@ -483,6 +483,15 @@ func TestAChangeAltersTheDesignOrTheCodeAndNeverBoth(t *testing.T) {
 	if res := check(); !refused(res) {
 		t.Fatalf("the review switched to advice beside code was not refused:\n%s", failures(res))
 	}
+	// Where the default branch cannot be read and there is somewhere this is
+	// pushed to, a changed design is refused, not passed unseen.
+	git("remote", "add", "origin", "https://example.invalid/shop.git")
+	t.Setenv("HARNESS_BASE", "no-such-ref")
+	if res := check(); !strings.Contains(failures(res), "the design cannot be compared with the default branch") {
+		t.Fatalf("a design that could not be compared was passed:\n%s", failures(res))
+	}
+	git("remote", "remove", "origin")
+	t.Setenv("HARNESS_BASE", "main")
 	// A file the design does not account for is not code it governs.
 	write("design/DESIGN.md", loosened)
 	git("checkout", "-q", "main", "--", "src/a.ts")

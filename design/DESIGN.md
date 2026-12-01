@@ -19,6 +19,7 @@ spines:
       - harness/cmd/check/main.go
       - harness/cmd/check/notes.go
       - harness/cmd/check/rules.go
+      - harness/cmd/check/separate.go
       - harness/cmd/check/rules_test.go
       - harness/cmd/check/spines_test.go
       - harness/internal/rules/**
