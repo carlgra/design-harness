@@ -37,6 +37,10 @@ jobs:
 
       - name: check
         run: go -C harness run ./cmd/check
+        env:
+          # What a pull request is compared with is the branch it is headed
+          # for, which need not be the default one (protected: in the design).
+          HARNESS_BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || '' }}
 
       # THE REVIEW, IN CI, IS YOURS TO WIRE. harness/safe-push reviews every
       # change against the design before it pushes, and refuses one that breaks

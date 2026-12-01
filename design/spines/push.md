@@ -22,6 +22,9 @@ tests:
   - TestTheReviewIsNotGoneAround
   - TestAnUnclearDesignIsNotPushed
   - TestACommitTheCheckerRefusesIsNotMade
+  - TestAChangeHeadedForAProtectedBranchIsHeldToThatBranch
+  - TestAProtectedBranchIsNeverPushedTo
+  - TestACheckRunsEverythingAndPushesNothing
 ---
 
 # push

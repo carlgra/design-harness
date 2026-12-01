@@ -705,3 +705,103 @@ func TestACommitTheCheckerRefusesIsNotMade(t *testing.T) {
 		t.Fatalf("a commit the checker refuses was let through: %v\n%s", err, out)
 	}
 }
+
+// A change is held to the branch it is headed for. Where the design protects
+// a release line, a fix for it is compared, reviewed and judged against that
+// line, not the default branch; a branch that is neither is refused; and no
+// change is made on a protected branch itself.
+func TestAChangeHeadedForAProtectedBranchIsHeldToThatBranch(t *testing.T) {
+	p := newProject(t, "protected: ['release/*']\n")
+	// A release line with a commit the default branch does not have.
+	p.git("checkout", "-q", "-b", "release/1")
+	p.commit("fix: only on the release line", "one\ntwo\nthree\nr1\n")
+	p.git("push", "-q", "origin", "release/1")
+	p.git("checkout", "-q", "-b", "fix/hot")
+	p.commit("fix: a hot fix", "one\ntwo\nthree\nr1\nhot\n")
+
+	// Headed for the default branch, it is read as both commits.
+	out, err := p.exec(p.dir, "sh", p.script, "--no-pr", "--into", "release/1")
+	if err != nil || !strings.Contains(out, "1 commit(s) ahead of release/1") || !strings.Contains(out, "merges cleanly into origin/release/1") {
+		t.Fatalf("a fix headed for the release line was not judged against it: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "only on the release line") {
+		t.Fatalf("the release line's own commit was read as part of the change:\n%s", out)
+	}
+
+	// A branch the design does not protect is not somewhere a change is headed.
+	p.git("checkout", "-q", "-b", "fix/another")
+	p.commit("fix: another", "one\ntwo\nthree\nr1\nhot\nmore\n")
+	out, err = p.exec(p.dir, "sh", p.script, "--no-pr", "--into", "fix/hot")
+	if err == nil || !strings.Contains(out, "fix/hot is neither the default branch nor one the design protects") {
+		t.Fatalf("a change headed for an unprotected branch was pushed: %v\n%s", err, out)
+	}
+
+	// A protected branch is never a change branch, whatever its name.
+	harness := filepath.Dir(p.script)
+	if out, err := p.exec(p.dir, "go", "-C", harness, "run", "./cmd/branch", "-root", p.dir, "release/1"); err == nil || !strings.Contains(out, "a branch the design protects") {
+		t.Fatalf("a protected branch was taken for a change branch: %v\n%s", err, out)
+	}
+	if out, err := p.exec(p.dir, "go", "-C", harness, "run", "./cmd/branch", "-root", p.dir, "fix/hot"); err != nil {
+		t.Fatalf("a change branch was refused: %v\n%s", err, out)
+	}
+}
+
+// Nothing is pushed straight to the default branch or to a branch the design
+// protects: the hook refuses it however the push is issued, and lets a change
+// branch through to the checker.
+func TestAProtectedBranchIsNeverPushedTo(t *testing.T) {
+	p := newProject(t, "protected: ['release/*']\n")
+	hook, err := filepath.Abs(filepath.Join("hooks", "pre-push"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	push := func(ref string) (string, error) {
+		cmd := exec.Command("sh", hook, "origin", p.remote)
+		cmd.Dir = p.dir
+		cmd.Env = env(p.dir)
+		cmd.Stdin = strings.NewReader("refs/heads/x 1111111111111111111111111111111111111111 " + ref + " 0000000000000000000000000000000000000000\n")
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	for _, ref := range []string{"refs/heads/main", "refs/heads/release/2"} {
+		if out, err := push(ref); err == nil || !strings.Contains(out, "refusing to push to "+strings.TrimPrefix(ref, "refs/heads/")) {
+			t.Fatalf("a push to %s was let through: %v\n%s", ref, err, out)
+		}
+	}
+	if out, err := push("refs/heads/feat/a-line"); err != nil {
+		t.Fatalf("a push to a change branch was refused: %v\n%s", err, out)
+	}
+}
+
+// A check is a push that sends nothing: every step that can refuse runs on
+// what a push would send, a change that would be refused is refused, one that
+// would pass is said to, and the remote is as it was. Work on a branch that
+// is not a change branch is checked where it stands and not moved.
+func TestACheckRunsEverythingAndPushesNothing(t *testing.T) {
+	p := newProjectOf(t, fmt.Sprintf(ruled, ""), "remote.git")
+	before := p.branches()
+	p.git("checkout", "-q", "-b", "feat/a-fourth-line")
+	p.commit("feat: a fourth line", "one\ntwo\nthree\nfour\n")
+
+	p.reviewSays("BREACH INV-001 app/main.txt:4 — the line adds the word four.\n\nVERDICT: FAIL\n")
+	out, err := p.exec(p.dir, "sh", p.script, "--check", "--no-pr")
+	if err == nil || !strings.Contains(out, "The review refused the change") {
+		t.Fatalf("a check passed a change a push would refuse: %v\n%s", err, out)
+	}
+
+	p.reviewSays("## What I read\n\nNothing is broken.\n\nVERDICT: PASS\n")
+	out, err = p.exec(p.dir, "sh", p.script, "--check", "--no-pr")
+	if err != nil || !strings.Contains(out, "Nothing was pushed and nothing was opened") || p.reviews() != 2 {
+		t.Fatalf("a check of a change that passes: %v, %d review(s)\n%s", err, p.reviews(), out)
+	}
+	if got := p.branches(); got != before {
+		t.Fatalf("a check pushed something: the remote had %q and has %q", before, got)
+	}
+
+	// On a branch that is not a change branch, nothing is moved.
+	p.git("checkout", "-q", "-b", "scratch")
+	out, err = p.exec(p.dir, "sh", p.script, "--check", "--no-pr")
+	if err != nil || !strings.Contains(out, "A push would move this work to a change branch") || strings.TrimSpace(p.git("branch", "--show-current")) != "scratch" {
+		t.Fatalf("a check moved work, or did not say a push would: %v\n%s", err, out)
+	}
+}

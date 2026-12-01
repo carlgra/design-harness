@@ -20,7 +20,11 @@ tests: []
 # The server's protection of the default branch is read before every push
 # (GitHub, through gh). Take the # off once main is protected.
 # protection: required
-{{NOTES}}
+# Branches, beside the default one, that are merged into and never pushed to:
+# names, or patterns in which * is any run of characters. A change headed for
+# one is pushed with  safe-push --into <branch>  and held to that branch.
+# protected:
+#   - 'release/*'
 # The areas this design divides the code into, where one document would be
 # too much to read before a change. Each has a spine, design/spines/<name>.md,
 # holding that area's rules alone; this document then holds only what binds

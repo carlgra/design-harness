@@ -45,6 +45,8 @@ Read `README.md`, then `design/DESIGN.md`. The method this repository works by i
    touches, and refuses one that breaks a rule. Change the code. Where you think the
    rule itself is wrong or is being misread, say so to the person you are working for
    and propose a change to it on its own (rule 2); never switch the review off. Push only with `safe-push`: a change pushed any other way was not reviewed.
+   Before you hand a change over, run `harness/safe-push --check`: it runs everything a push
+   runs and pushes nothing, so what you hand over is known to pass.
 7. **Anything found and not finished is an issue before the conversation ends**, with what
    was seen and what it needs.
 

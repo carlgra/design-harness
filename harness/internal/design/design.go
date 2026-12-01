@@ -45,15 +45,17 @@ type Design struct {
 	// be read before every push; the only value is "required". Empty reads
 	// nothing.
 	Protection string `yaml:"protection"`
-	// Notes is read by the contracts repository under a root alone: the
-	// day from which its notes list who serves each new definition. Every
-	// other repository keeps no notes, and the key is read and ignored.
+	// Notes was what a note of a change had to carry. No repository keeps
+	// notes; the key is read, so that a design that still has it parses,
+	// and ignored.
 	Notes Notes `yaml:"notes"`
 	// Repos are the repositories nested under this one, which is then a
 	// root: the map. sync reads it, and the checker holds the disk to it.
 	Repos []RepoEntry `yaml:"repos"`
-	// Serves are the RPCs and request fields the contracts repository names
-	// this one as serving, each with the test that walks it.
+	// Serves was how a repository named the test for each interface
+	// definition it served, when the harness had rules of its own for
+	// those. It is read, so that a design that still has it parses, and
+	// the checker says it is not used.
 	Serves []Served `yaml:"serves"`
 	// Spines are the areas this design divides the code into, each with the
 	// globs it lives under. An area's own rules are in its spine,
@@ -76,12 +78,31 @@ type Design struct {
 	// rule; "advice", it is said and nothing is refused; "off", no session
 	// is run. Empty is required.
 	Review string `yaml:"review"`
+	// Protected are the branches, beside the default branch, that are
+	// merged into and never pushed to: names, or patterns in which * stands
+	// for any run of characters. A change headed for one is held to it.
+	Protected []string `yaml:"protected"`
 	// Coldread says what becomes of the cold read of a change to this
 	// design or a spine: "required", the push is refused where a session
 	// with no memory cannot explain the repository from the changed
 	// document; "advice", it is said and nothing is refused; "off", no
 	// session is run. Empty is required.
 	Coldread string `yaml:"coldread"`
+}
+
+// Protects reports whether the design lists a branch as protected, by name
+// or by a pattern in which * stands for any run of characters.
+func (d Design) Protects(branch string) bool {
+	for _, p := range d.Protected {
+		parts := strings.Split(strings.TrimSpace(p), "*")
+		for i := range parts {
+			parts[i] = regexp.QuoteMeta(parts[i])
+		}
+		if p != "" && regexp.MustCompile("^"+strings.Join(parts, ".*")+"$").MatchString(branch) {
+			return true
+		}
+	}
+	return false
 }
 
 // ColdRead is what the design says of the cold read of a changed design:
@@ -293,8 +314,7 @@ func (r *Repo) Spine(name string) *Spine {
 	return nil
 }
 
-// Served is one RPC or request field this repository serves, by its fully
-// qualified name, and the test that proves it is served.
+// Served is one item of the retired serves: key.
 type Served struct {
 	Name string `yaml:"name"`
 	Test string `yaml:"test"`
@@ -305,8 +325,7 @@ type RepoEntry struct {
 	// Path is where it is checked out, relative to the root.
 	Path string `yaml:"path"`
 	// Kind says what it is, in the root's own words: service, platform. The
-	// harness gives meaning to one, contracts: the repository that holds the
-	// definitions the others talk through.
+	// harness gives it no meaning.
 	Kind string `yaml:"kind"`
 	// Remote is where it is cloned from. Empty means it is local only.
 	Remote string `yaml:"remote"`
@@ -314,15 +333,9 @@ type RepoEntry struct {
 	Status string `yaml:"status"`
 }
 
-// Notes is what a contracts repository's frontmatter says of its notes.
+// Notes is the retired notes: key.
 type Notes struct {
-	// From is the first date, YYYY-MM-DD, a note is held to listing who
-	// serves what it adds. A note dated before it is never reread. Empty
-	// binds every note.
-	From string `yaml:"from"`
-	// Sections was the headings every note carried, when every change had a
-	// note. It is read so that a design that still has it parses, and
-	// ignored.
+	From     string   `yaml:"from"`
 	Sections []string `yaml:"sections"`
 }
 

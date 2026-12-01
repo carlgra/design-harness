@@ -117,12 +117,10 @@ project/                     the root: a repository
   harness/                   the one harness; each repository below runs it as ../harness
   contracts/                 a repository: the definitions between components
     design/DESIGN.md         its own rules
-    design/changes/          a note per change, naming who serves each new RPC or field
     billing/v1/billing.proto
     ledger/v1/ledger.proto
   billing/                   a repository: one component
     design/DESIGN.md         its own rules; cites the root's as project/ADR-0004
-    design/changes/
     ...
   ledger/                    a repository: another
     design/DESIGN.md
@@ -130,11 +128,11 @@ project/                     the root: a repository
 ```
 
 A rule that binds one component is in that component's design. A rule that binds all of
-them is in the root's, and is cited from the others, not copied. An interface between
-two components is a definition in `contracts`, and the checker holds each one to having
-a component that serves it and a test there that proves it. How to set this up is under
-[Several repositories](#several-repositories-services-beside-a-contracts-repository)
-below.
+them is in the root's, and is cited from the others, not copied. How the components
+may talk to each other, through gRPC definitions kept in `contracts` for instance, is
+one of those rules: the project states it in the root's design and the harness holds
+every change to it. How to set this up is under
+[Several repositories](#several-repositories-under-one-root) below.
 
 ## What is here
 
@@ -218,11 +216,10 @@ go -C harness run ./cmd/protection -set      # add what is lacking, change nothi
 Then put `protection: required` in the frontmatter of `design/DESIGN.md`, and every
 `safe-push` reads the setting again and refuses while it lacks something.
 
-## Several repositories: services beside a contracts repository
+## Several repositories under one root
 
 The usual shape is a project folder that is itself a repository, the root, with each
-domain service checked out inside it as a repository of its own, and a contracts
-repository beside them holding the definitions they talk through.
+domain service checked out inside it as a repository of its own.
 
 ```
 design-harness/bootstrap ~/code/project             # the root first: it gets the harness
@@ -234,13 +231,13 @@ Bootstrap sees that `billing` sits under a root and adopts it as nested. It copi
 second harness: `billing` runs the root's as `../harness`. Its `CLAUDE.md` says to read
 the root's rules first, its design skeleton takes the root's commit convention and says how the root's decisions are cited (`project/ADR-0004`), and its CI
 checks the root out around it. The drafting session for `billing` is handed the root's
-design, and told that the definitions live in `contracts`. Bootstrap then prints the
+design. Bootstrap then prints the
 entry to add to the root's map, the `repos:` list in its design:
 
 ```yaml
 repos:
   - path: contracts
-    kind: contracts
+    kind: definitions
     remote: git@github.com:acme/contracts.git
   - path: billing
     kind: service
@@ -248,11 +245,13 @@ repos:
 ```
 
 With the map in place the root's checker refuses a repository on disk that is not on it,
-a nested repository's checker refuses a citation the root's design does not define, and
-a definition is held to having someone who serves it. In `contracts`, a new RPC or
-request field is refused until the change's note lists it in a `servers` block with the
-repository that serves it and the ones that call it. Once it has merged, that
-repository's checker refuses until its design names, under `serves:`, a test for it.
+and a nested repository's checker refuses a citation the root's design does not define.
+
+The harness has no rules of its own for how the repositories talk to each other. If
+the project's rule is "all communication between services goes through gRPC as defined
+in `contracts/`, no exceptions", that sentence goes in the root's design as an
+invariant, with a check where one can be written, and the review holds every change to
+the rest. `harness/FRAMEWORK.md` shows one.
 Also,
 `go -C harness run ./cmd/sync` rebuilds the whole tree on a fresh machine. The root pins
 no commits and uses no submodules. `--standalone` gives a repository under a root a
@@ -321,8 +320,8 @@ everything else.
 - It lets a model refuse a push in two places only, and admit nothing: a change that
   breaks a rule the design states, and a changed design that a session with no memory
   cannot explain. A draft proposes, a person decides and a person merges.
-- It reads definitions from protobuf only. A contracts repository in another format has
-  its notes held to the `servers` block and nothing scanned.
+- It knows nothing of gRPC, REST, message buses or any other way a project's parts
+  talk. A rule about that is the project's, stated in its design.
 - It does not open pull requests anywhere but GitHub; elsewhere, `harness/safe-push
   --no-pr` pushes and you open it yourself.
 - The headless sessions are Claude's command-line tool. The prompts are plain files

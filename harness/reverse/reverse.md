@@ -99,17 +99,11 @@ to you after the shape. What the root decided binds this repository. Do not rest
 cite it by the root's name and the id, exactly as the survey shows, wherever this
 repository's code is doing what the root requires, and record here only the decisions and
 invariants that are this repository's own. Keep the paragraph in `Scope` that says where
-it sits. Keep `commits:` as given, and `notes:` where the skeleton has it: they came with the root.
+it sits. Keep `commits:` as given: it came from the root's frontmatter.
 
-Where the survey lists a sibling of kind `contracts`, the definitions repositories talk
-through live there and not here. Under `How it works`, say which of them this repository
-serves and which it calls, as far as its code shows, naming each as the code names it; if
-you can read the sibling at the path the survey gives, check the names against it, and if
-you cannot, say that you could not. For each definition this repository serves that one
-of its tests walks, add an entry to a `serves:` list in the frontmatter, `name:` the definition
-in full as the contracts repository declares it and `test:` the test, and put the test in
-`tests:` as well. Leave out any you cannot name a test for, and give each a row under
-`What no machine proves yet`.
+Where the root's design states how its repositories may talk to each other, through
+definitions kept in one of them for instance, say under `How it works` how this
+repository does, as far as its code shows, and cite the root's rule. Do not restate it.
 
 If the survey says repositories are **nested under this one**, this is a root. Its design
 is about what binds all of them, not about what any one of them does: keep the `repos:`
@@ -165,7 +159,7 @@ A repository small enough for one document has no `spines:` and no such section.
 
 ## What each section holds
 
-**The frontmatter.** Keep its comments as given, and its `notes:` block where it has one.
+**The frontmatter.** Keep its comments as given.
 - `files:` starts as the coarsest globs that cover everything. Narrow it where that says
   more, a glob per part, but every file that exists must still fall under one: a trailing
   `/**` is everything under a directory, otherwise `*` does not cross a `/`. Never drop a

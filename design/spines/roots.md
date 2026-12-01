@@ -4,14 +4,6 @@
 # area's own test files.
 tests:
   - TestTheMapIsBroughtInLineWithoutMerging
-  - TestTheProtoScanFindsRPCsAndRequestFields
-  - TestTheServersBlockIsReadFromItsFence
-  - TestARepositorysRoleIsReadFromTheRootsMap
-  - TestANewDefinitionIsListedWithItsServer
-  - TestAListedDefinitionIsRefusedUntilItsServerNamesATest
-  - TestAPlannedEntryBindsNoServerUntilItsDefinitionMerges
-  - TestTheContractsRulesSayWhenTheyAreOff
-  - TestATestServesNamesExistsWhateverTheMapSays
 ---
 
 # roots

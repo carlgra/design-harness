@@ -13,8 +13,7 @@
 #
 # A PROJECT UNDER A ROOT. Where a directory above the project holds both a
 # harness and a design, that directory is a root and the project is one of
-# the repositories nested under it: a service, say, beside the contracts
-# repository the services talk through. Such a project gets no harness of
+# the repositories nested under it. Such a project gets no harness of
 # its own. It uses the root's by relative path, its rules say to read the
 # root's first, its skeleton takes the root's commit convention, and what
 # the root decided is cited by the
@@ -192,8 +191,8 @@ fill() {
 
 # --------------------------------------------------------------------------
 # What the harness can say of the project before anything is written into it:
-# which file holds its standing instructions, and for a nested project where
-# the contracts repository is. One key=value a line; this script parses
+# which file holds its standing instructions, and for a nested project its
+# place in the root. One key=value a line; this script parses
 # nothing itself. A harness kept from before it could answer says nothing,
 # and what follows then does as it did: the rules in CLAUDE.md, the
 # template's runner.
@@ -261,24 +260,11 @@ if [ "$CI" -eq 1 ]; then
   else
     mkdir -p "$T/.github/workflows"
     if [ -n "$ROOT" ]; then
-      # Where the root's map lists a contracts repository, the checker reads
-      # there what this one must serve, so CI checks it out too.
-      CPATH="$(where contracts_path)"
-      CREPO="$(where contracts_remote | sed -n -e 's#\.git$##' -e 's#^.*github\.com[:/]##p')"
-      STEP="$(mktemp)"
-      if [ -n "$CPATH" ] && [ -n "$CREPO" ]; then
-        printf '\n      - name: the contracts repository, beside this one\n        uses: actions/checkout@v4\n        with:\n          repository: %s\n          path: %s\n' "$CREPO" "$CPATH" > "$STEP"
-      fi
-      fill "$H/templates/harness.nested.yml" | awk -v step="$STEP" '
-        /\{\{CONTRACTS_CHECKOUT\}\}/ { while ((getline line < step) > 0) print line; next }
-        { print }' > "$T/.github/workflows/harness.yml"
-      rm -f "$STEP"
-      [ -z "$CPATH" ] || [ -n "$CREPO" ] || CI_NOTE="the root's map lists a contracts repository at $CPATH with no GitHub remote, so the workflow does not check it out and the checker will fail in CI until it does"
+      fill "$H/templates/harness.nested.yml" > "$T/.github/workflows/harness.yml"
     else
       cp "$H/templates/harness.yml" "$T/.github/workflows/harness.yml"
     fi
     did wrote ".github/workflows/harness.yml"
-    [ -z "${CI_NOTE:-}" ] || did note "$CI_NOTE"
     # THE WORKFLOW RUNS WHERE THE PROJECT'S WORKFLOWS RUN. The template names
     # GitHub's own runner. Where every job the project already has names one
     # other runner, that is written; where they differ, or one is not a plain

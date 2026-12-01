@@ -65,5 +65,3 @@ func readNotes(root string) ([]Note, error) {
 	sort.Slice(notes, func(i, j int) bool { return notes[i].Path < notes[j].Path })
 	return notes, nil
 }
-
-var htmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
