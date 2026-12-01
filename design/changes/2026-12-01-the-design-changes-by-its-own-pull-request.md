@@ -32,6 +32,8 @@ Rules this weakens or withdraws, on purpose:
 - **INV-007** (adoption): reworded to list everything the `reverse` command writes. It
   said "only `design/DESIGN.md`" while the same document has it write spines and
   `design/replaces.md`; the cold read refused the push for that contradiction.
+- **ADR-0009** (roots): the root's frontmatter no longer sets the sections of a note
+  for the repositories under it; the commit convention is what they take.
 - **INV-016** (roots): a nested repository no longer takes a note's sections from its
   root.
 
