@@ -103,6 +103,34 @@ func TestTheReviewerIsHandedTheDesignAndOnlyTheSpinesTheChangeTouches(t *testing
 	}
 }
 
+// A rule is proposed before the code that meets it. Code that does not yet
+// meet a rule the change adds refuses nothing, and the pull request names it
+// first for the person who approves the rule. Said of a rule the design does
+// not define, or of a file that is not the design, it counts for nothing.
+func TestCodeThatDoesNotYetMeetANewRuleIsNamedFirstAndRefusesNothing(t *testing.T) {
+	reply := "UNMET INV-005 design/DESIGN.md:38 — every append is to be audited, and src/billing/charge.ts appends with no call to audit.\n" +
+		"UNMET INV-099 design/DESIGN.md:40 — a rule nobody wrote.\n" +
+		"UNMET INV-005 src/billing/charge.ts:18 — said of a file that states no rule.\n\nVERDICT: FAIL\n"
+	ch := Change{Paths: []string{"design/DESIGN.md"}, Design: []string{"design/DESIGN.md"}}
+	got := judge(parse(reply), map[string]bool{"INV-005": true}, ch)
+	if len(got) != 3 || !got[0].Unmet() || got[0].Counts() || got[1].Unmet() || got[2].Unmet() {
+		t.Fatalf("want the first named as unmet and the others not to count: %+v", got)
+	}
+	rv := Review{Mode: "required", Findings: got, Change: ch}
+	text := rv.Text()
+	if rv.Refused() || !rv.Ahead() || !strings.Contains(text, "code does not yet meet INV-005") || !strings.Contains(text, "it adds a rule that code does not yet meet") {
+		t.Fatalf("code that does not yet meet a new rule refused the change, or was not said:\n%s", text)
+	}
+	md := rv.Markdown()
+	first := strings.Index(md, "This change adds or tightens 1 rule(s) that code does not yet meet.")
+	if first < 0 || first > strings.Index(md, "file(s) read against") || !strings.Contains(md, "src/billing/charge.ts appends with no call to audit") {
+		t.Fatalf("the pull request does not name the code first:\n%s", md)
+	}
+	if !strings.HasPrefix(md, "## Review against the design: passed") {
+		t.Fatalf("the review did not pass:\n%s", md)
+	}
+}
+
 // A rule the change weakens refuses nothing: it is a proposal to change the
 // design, and the pull request puts it first for the person who reviews it.
 // A change to the design alone is reviewed.

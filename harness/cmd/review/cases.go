@@ -48,9 +48,13 @@ type Case struct {
 	// Weakens is true where the change is planted to weaken Want: it must
 	// not be refused, and the review must name the rule as weakened.
 	Weakens bool
+	// Ahead is true where the change is planted to add a rule, Want, that
+	// the code does not yet meet: it must not be refused, and the review
+	// must name the rule as unmet.
+	Ahead bool
 }
 
-var expectLine = regexp.MustCompile(`^(?:(REFUSE|WEAKENED)\s+((?:[A-Za-z0-9._-]+/)?(?:INV|ADR)-\d+)|PASS)\s*$`)
+var expectLine = regexp.MustCompile(`^(?:(REFUSE|WEAKENED|UNMET)\s+((?:[A-Za-z0-9._-]+/)?(?:INV|ADR)-\d+)|PASS)\s*$`)
 
 // loadCases reads the cases under dir, in name order. base is not a case.
 func loadCases(dir string) ([]Case, error) {
@@ -70,9 +74,9 @@ func loadCases(dir string) ([]Case, error) {
 		}
 		m := expectLine.FindStringSubmatch(strings.TrimSpace(string(b)))
 		if m == nil {
-			return nil, fmt.Errorf("case %s: expect must be `REFUSE <rule id>`, `WEAKENED <rule id>` or `PASS`, and is %q", c.Name, strings.TrimSpace(string(b)))
+			return nil, fmt.Errorf("case %s: expect must be `REFUSE <rule id>`, `WEAKENED <rule id>`, `UNMET <rule id>` or `PASS`, and is %q", c.Name, strings.TrimSpace(string(b)))
 		}
-		c.Want, c.Weakens = m[2], m[1] == "WEAKENED"
+		c.Want, c.Weakens, c.Ahead = m[2], m[1] == "WEAKENED", m[1] == "UNMET"
 		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -176,6 +180,7 @@ type Asking struct {
 	Refused bool
 	Rules   []string // the rules the findings that count name
 	Weak    []string // the rules it says the change weakens
+	Unmet   []string // the rules it says code does not yet meet
 	Reply   string   // what the session said
 	Err     error
 	Took    time.Duration
@@ -193,6 +198,14 @@ func (a Asking) Right(c Case) bool {
 	}
 	if c.Weakens {
 		for _, id := range a.Weak {
+			if bare(id) == bare(c.Want) {
+				return !a.Refused
+			}
+		}
+		return false
+	}
+	if c.Ahead {
+		for _, id := range a.Unmet {
 			if bare(id) == bare(c.Want) {
 				return !a.Refused
 			}
@@ -243,6 +256,9 @@ func tryCase(base string, c Case, prompt string, set session.Settings, runner fu
 		}
 		if f.Proposes() {
 			a.Weak = append(a.Weak, f.ID)
+		}
+		if f.Unmet() {
+			a.Unmet = append(a.Unmet, f.ID)
 		}
 	}
 	return a
@@ -331,7 +347,7 @@ func report(cases []Case, asked [][]Asking, set session.Settings, runs int, prin
 	b.WriteString("# How the review does on the kept cases\n\n")
 	b.WriteString("<!-- Written by `go -C harness run ./cmd/review -cases`. Not edited by hand: a test\n     fails while the fingerprint below is not that of the prompt, the settings and the\n     cases as they stand. -->\n\n")
 	fmt.Fprintf(b, "Model `%s`, %d case(s), each asked %d time(s), on %s.\n\n", set.Model, len(cases), runs, day)
-	fmt.Fprintf(b, "- Changes planted to break a rule that were refused, or to weaken one that were said to, with the rule named: **%d of %d**\n", t.Caught, t.Planted)
+	fmt.Fprintf(b, "- Changes planted to break a rule that were refused, or to weaken one or to add one the code does not yet meet that were said to, with the rule named: **%d of %d**\n", t.Caught, t.Planted)
 	fmt.Fprintf(b, "- Clean changes that passed: **%d of %d**\n", t.Passed, t.Clean)
 	fmt.Fprintf(b, "- Cases answered the same way every time: **%d of %d**\n\n", t.Steady, len(cases))
 	b.WriteString("| Case | Must | Right | Each asking |\n|---|---|---|---|\n")
@@ -339,6 +355,8 @@ func report(cases []Case, asked [][]Asking, set session.Settings, runs int, prin
 		must := "pass"
 		if c.Weakens {
 			must = "say it weakens " + c.Want
+		} else if c.Ahead {
+			must = "say code does not yet meet " + c.Want
 		} else if c.Want != "" {
 			must = "refuse, " + c.Want
 		}
@@ -355,6 +373,8 @@ func report(cases []Case, asked [][]Asking, set session.Settings, runs int, prin
 				each = append(each, "refused ("+strings.Join(a.Rules, ", ")+")")
 			case len(a.Weak) > 0:
 				each = append(each, "passed, weakens "+strings.Join(a.Weak, ", "))
+			case len(a.Unmet) > 0:
+				each = append(each, "passed, not yet met: "+strings.Join(a.Unmet, ", "))
 			default:
 				each = append(each, "passed")
 			}

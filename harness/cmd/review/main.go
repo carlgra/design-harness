@@ -46,7 +46,7 @@ const maxDiff = 400_000
 
 // Finding is one line of a session's findings.
 type Finding struct {
-	Kind string // BREACH, WEAKENED, UNSTATED or UNSURE
+	Kind string // BREACH, WEAKENED, UNMET, UNSTATED or UNSURE
 	ID   string // the rule, where the kind names one
 	Path string
 	Line string
@@ -67,6 +67,12 @@ func (f Finding) Counts() bool { return f.Refuses() && f.Unanchored == "" }
 // refuses nothing: it is a proposal to change the design, and a person
 // reviews it. The review's part is to put it where it cannot be missed.
 func (f Finding) Proposes() bool { return f.Kind == "WEAKENED" && f.Unanchored == "" }
+
+// Unmet reports whether a finding is code that does not yet meet a rule the
+// change adds or tightens. That refuses nothing either: a rule is proposed
+// before the code that meets it (ADR-0019), and the person approving the
+// rule is told what code it leaves behind.
+func (f Finding) Unmet() bool { return f.Kind == "UNMET" && f.Unanchored == "" }
 
 // Change is what is reviewed.
 type Change struct {
@@ -111,6 +117,16 @@ func (r Review) Refused() bool {
 func (r Review) Proposal() bool {
 	for _, f := range r.Findings {
 		if f.Proposes() {
+			return true
+		}
+	}
+	return false
+}
+
+// Ahead reports whether the change adds a rule that code does not yet meet.
+func (r Review) Ahead() bool {
+	for _, f := range r.Findings {
+		if f.Unmet() {
 			return true
 		}
 	}
@@ -501,7 +517,7 @@ var (
 	// A finding is a line that opens with its kind. A rule's id may carry
 	// the name of its area. The path ends at a colon and a line, or at the
 	// dash before the reason.
-	withRule = regexp.MustCompile(`^(BREACH|WEAKENED|UNSURE)\s+((?:[A-Za-z0-9._-]+/)?(?:INV|ADR)-\d+)\s+(\S+?)(?::(\d+(?:-\d+)?))?\s+(?:—|–|-)\s+(.+)$`)
+	withRule = regexp.MustCompile(`^(BREACH|WEAKENED|UNMET|UNSURE)\s+((?:[A-Za-z0-9._-]+/)?(?:INV|ADR)-\d+)\s+(\S+?)(?::(\d+(?:-\d+)?))?\s+(?:—|–|-)\s+(.+)$`)
 	noRule   = regexp.MustCompile(`^(UNSTATED)\s+(\S+?)(?::(\d+(?:-\d+)?))?\s+(?:—|–|-)\s+(.+)$`)
 )
 
@@ -574,6 +590,15 @@ func judge(found []Finding, ids map[string]bool, ch Change) []Finding {
 			if !in[f.Path] || !isRules(f.Path) {
 				f.Unanchored = f.Path + " is not the design or a spine as this change alters it"
 			}
+		case "UNMET":
+			// The rule is one the change adds or tightens, so it is
+			// defined now, in a document the change alters.
+			switch {
+			case !ids[f.ID]:
+				f.Unanchored = "the design and the spines handed over define no " + f.ID
+			case !in[f.Path] || !isRules(f.Path):
+				f.Unanchored = f.Path + " is not the design or a spine as this change alters it"
+			}
 		}
 	}
 	return found
@@ -602,7 +627,9 @@ func (r Review) Text() string {
 			fmt.Fprintf(b, "FAIL  %s: %s: %s\n", f.ID, where(f), f.Why)
 		case f.Proposes():
 			fmt.Fprintf(b, "NOTE  the change weakens %s, which a person reviews: %s: %s\n", f.ID, where(f), f.Why)
-		case f.Refuses() || f.Kind == "WEAKENED":
+		case f.Unmet():
+			fmt.Fprintf(b, "NOTE  code does not yet meet %s, which the change adds or tightens: %s: %s\n", f.ID, where(f), f.Why)
+		case f.Refuses() || f.Kind == "WEAKENED" || f.Kind == "UNMET":
 			fmt.Fprintf(b, "WARN  the session cited what it was not given, so this counts for nothing: %s: %s: %s (%s)\n", f.ID, where(f), f.Why, f.Unanchored)
 		case f.Kind == "UNSURE":
 			fmt.Fprintf(b, "WARN  unsure, %s: %s: %s\n", f.ID, where(f), f.Why)
@@ -615,11 +642,13 @@ func (r Review) Text() string {
 	}
 	switch {
 	case r.Refused() && r.Mode == "required":
-		b.WriteString("review: REFUSED. The change breaks a rule the design states. Two ways on: change the code so that it keeps the rule; or change the rule in the design, in this change, which is a proposal a person reviews before it is merged.\n")
+		b.WriteString("review: REFUSED. The change breaks a rule the design states. Two ways on: change the code so that it keeps the rule; or, where it is the rule that is wrong, propose a change to it in a pull request of its own, which a person approves before code is written against it.\n")
 	case r.Refused():
 		b.WriteString("review: the change breaks a rule the design states. The design says review: advice, so nothing is refused.\n")
 	case r.Proposal():
 		b.WriteString("review: the change breaks no rule the design states, and it weakens one or more. That is a proposal to change the design: the pull request says so first, and a person reviews it.\n")
+	case r.Ahead():
+		b.WriteString("review: the change breaks no rule the design states, and it adds a rule that code does not yet meet. The pull request names that code first, for the person who approves the rule.\n")
 	default:
 		b.WriteString("review: OK. The change breaks no rule the design states.\n")
 	}
@@ -673,6 +702,19 @@ func (r Review) Markdown() string {
 		}
 		b.WriteString("\n")
 	}
+	var unmet []Finding
+	for _, f := range r.Findings {
+		if f.Unmet() {
+			unmet = append(unmet, f)
+		}
+	}
+	if len(unmet) > 0 {
+		fmt.Fprintf(b, "> **This change adds or tightens %d rule(s) that code does not yet meet. Approving it approves the rule ahead of that code.**\n", len(unmet))
+		for _, f := range unmet {
+			fmt.Fprintf(b, "> - %s at `%s`: %s\n", f.ID, where(f), f.Why)
+		}
+		b.WriteString("\n")
+	}
 	if n := len(r.Before); n > 0 {
 		fmt.Fprintf(b, "> **This same code was refused %d time(s) before it passed, with no line changed.** What was said then:\n", n)
 		for _, a := range r.Before {
@@ -692,7 +734,9 @@ func (r Review) Markdown() string {
 				kind = "**breach**"
 			case f.Proposes():
 				kind = "**weakens the rule: for a person to review**"
-			case f.Refuses() || f.Kind == "WEAKENED":
+			case f.Unmet():
+				kind = "**code does not yet meet the rule: for a person to review**"
+			case f.Refuses() || f.Kind == "WEAKENED" || f.Kind == "UNMET":
 				kind = "not counted: " + f.Unanchored
 			}
 			fmt.Fprintf(b, "| %s | %s | `%s` | %s |\n", cell(kind), f.ID, where(f), cell(f.Why))

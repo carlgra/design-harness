@@ -359,9 +359,10 @@ project is established these are rare, and they are what people are there to dec
 2. **Push it with `harness/safe-push`.** The checker refuses it if it alters code as
    well. Each document it alters is read by a session with no memory, and one that
    cannot be explained is not pushed. The review lists, first in the pull request, each
-   rule it weakens, and any code that already breaks a rule it adds; for those, the
-   design says so in its table of what no machine proves yet, or the rule is adopted
-   with its known breaches (`check -known`).
+   rule it weakens, and any code that does not yet meet a rule it adds. Neither
+   refuses the push: both are for the person who approves the proposal. The design
+   needs no line saying a rule is not built yet. A rule with a check under `rules:` is
+   adopted with its known breaches (`check -known`).
 3. **A person reads it, reasons about it and merges it.** Nothing in the harness
    approves a change to the design. Require that approval on your server: a required
    review on the default branch, and where the server has it, a rule naming who must

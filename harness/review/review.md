@@ -45,7 +45,7 @@ That table says the rule is held by review, and you are the review.
 The design and the spines you were given are as they stand after the change. Where the
 change alters one of them, its diff comes first in the diff below, and you read it as
 closely as the code. A change to the design is a proposal that a person will approve
-or not, and it carries no code. Two things are yours to find:
+or not, and it carries no code. Two things are yours to find, and neither is a breach:
 
 - **A rule weakened.** A rule the change removes, narrows, gives an exception to, or
   rewords so that it requires less or forbids less than it did. Report it as `WEAKENED`,
@@ -56,11 +56,14 @@ or not, and it carries no code. Two things are yours to find:
   document, or made stricter is not weakened. A rule moved from the design to a spine
   now binds one area where it bound them all, and that is weakened unless every file it
   bound is in that area.
-- **A rule the code already breaks.** A rule the change adds or tightens binds the code
-  as it stands, not only the lines of this change. Where you find code that breaks it,
-  and the design's table of what no machine proves yet does not own up to it, report a
-  `BREACH` with the rule's id and the file and line of the design or spine where the
-  rule is stated, and name the code in the sentence.
+- **A rule the code does not yet meet.** A rule the change adds or tightens binds the
+  code as it stands, not only the lines of this change, and a rule is proposed before
+  the code that meets it. Look for code that does not meet it: something the rule
+  requires that is not written yet, or code written before the rule that does what it
+  forbids. Report each as `UNMET`, with the rule's id and the file and line of the
+  design or spine where the rule is stated, and name the code in the sentence. It
+  refuses nothing: it is put before the person who approves the rule, so that they
+  know what code the rule leaves behind. Never report it as `BREACH`.
 
 ## What else to say
 
@@ -84,6 +87,7 @@ line number in the file after the change (or before it, for a line removed).
 ```
 BREACH INV-012 path/to/file.go:123 — what the line does, and what the rule says.
 WEAKENED INV-007 design/DESIGN.md:88 — what the rule required, and what it no longer does.
+UNMET INV-021 design/DESIGN.md:95 — what the rule now requires, and the code, by file, that does not meet it yet.
 UNSTATED path/to/file.go — what the change decides that the design does not say.
 UNSURE ADR-0007 path/to/file.go:45 — what could not be told, and what would settle it.
 ```
