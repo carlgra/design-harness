@@ -136,8 +136,8 @@ hooks, and runs the checker. Each step is skipped when the thing is already ther
   and commits nothing; the rules go in the file that holds the repository's standing
   instructions, and a `CLAUDE.md` that only points at `AGENTS.md` is not written to; where there is an `AGENTS.md` and no `CLAUDE.md` the rules go into `AGENTS.md`, and a `CLAUDE.md` is written that only imports it, so that no agent is left untold; a repository under a root whose harness is an earlier form is not adopted until the root is updated, and is given no harness of its own; and a project it has run on passes the checker with its own copy of the
   harness alone, or, adopted under a root, with the root's and no copy (roots/INV-016). With `--update`, and only then, it replaces what is the harness's:
-  `harness/`, less the project's two settings files, `harness/coldread/coldread.yaml` and
-  `harness/reverse/reverse.yaml`, and the method's rules between
+  `harness/`, less the project's three settings files, `harness/coldread/coldread.yaml`,
+  `harness/reverse/reverse.yaml` and `harness/review/review.yaml`, and the method's rules between
   their marks in the rules file; and nothing else.
   *(`test: TestBootstrappingAnExistingProjectLeavesItPassingAndOverwritesNothing`,
   `test: TestAnUpdateReplacesTheHarnessAndTheRulesAndNothingOfTheProjects`, `test:
