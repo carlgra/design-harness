@@ -78,13 +78,13 @@ them.
   repository's own workflows names in `runs-on:`. Where they name more than one, or
   something that is not a plain label, there is no one runner.
 
-**`templates/`** holds the shapes: the design, a spine, a change note, the adoption
-note, the rules for an agent, and the CI workflow, with a second form of the last two
+**`templates/`** holds the shapes: the design, a spine, the rules for an agent, and the
+CI workflow, with a second form of the last two
 for a repository under a root.
 
 **`bootstrap`**, at this repository's root, is POSIX shell. Given a project, new or old,
 it copies `harness/` in, writes the rules file or adds the method's rules to the end of
-one that exists, writes the CI workflow, the skeleton and the first note, installs the
+one that exists, writes the CI workflow and the skeleton, installs the
 hooks, and runs the checker. Each step is skipped when the thing is already there
 (INV-009). It ends by printing the steps a person takes next.
 
@@ -114,24 +114,26 @@ hooks, and runs the checker. Each step is skipped when the thing is already ther
   check it out, and the checker refuses in CI until a person adds the step. A private
   root or contracts repository needs a secret, which a person sets and names on the
   checkout step; the harness fixes no name for it.
-- A contracts repository's first note carries an empty `servers` block. A repository
+- A contracts repository's skeleton says from which day its notes are held to listing
+  who serves each definition (`notes: from:`); no other skeleton has the key, and
+  adoption writes no note. A repository
   that merged contracts already name as a server does not pass until its design names
   its tests; bootstrap prints the refusals and finishes (INV-009).
 
 ## What must always hold
 
 - **INV-007** — The session that drafts a design can read and cannot write. Only the
-  `reverse` command writes, only `design/DESIGN.md` and the marked section of
-  the rules file, and never over a design that is no longer a skeleton unless forced.
+  `reverse` command writes, and only these: `design/DESIGN.md`, an area's spine, the
+  record of what a draft took from existing documents, `design/replaces.md`, and the
+  marked section of the rules file. It never writes over a design or a spine that is
+  no longer a skeleton unless forced.
   *(`test: TestASessionIsStartedWithExactlyTheToolsItIsGiven`, `test:
   TestADraftNeverReplacesADesignSomeoneWrote`, `test:
   TestASkeletonIsKnownByItsMarkOnALineOfItsOwn`, `test:
   TestTheProjectsRulesReplaceOnlyTheirOwnSection`, `test:
   TestADraftIsReadAsTheDesignAndTheRules`)*
 - **INV-008** — A survey and a skeleton decide nothing: the frontmatter a skeleton writes
-  accounts for every file as it stands, names no test, asks of a note the four default
-  sections from the day it is written, or under a root the sections the root asks
-  (roots/INV-016), and leaves the gate and the commit convention as
+  accounts for every file as it stands, names no test, and leaves the gate and the commit convention as
   comments. The convention is written switched on in two cases only: the history
   already follows it, or the repository is nested under a root whose frontmatter asks for it,
   which is the root's decision and not the skeleton's (roots/INV-016). *(`test: TestTheSurveySaysWhatIsThereAndDecidesNothing`, `test:
@@ -240,6 +242,6 @@ does not guess; it keeps the template's runner and says the line is one to check
 | File | Purpose |
 |---|---|
 | `bootstrap` | Adopts the method in a project: copies `harness/`, then adds what is missing, where the project keeps such things, and overwrites nothing (INV-009). `--update` replaces a project's harness and keeps its settings. |
-| `harness/cmd/reverse/` | Reverse-engineering (ADR-0004): `survey.go` is the survey, the skeleton and the first note, with its empty `servers` block in a contracts repository; `main.go` the five steps, the reply's two parts, and the writes; `where.go` what the `where` step works out for `bootstrap`: the rules file, and the runner the repository's workflows run on. `bootstrap_test.go` runs the real `bootstrap`. `spine.go` is the same steps for one area with `-spine`: the survey of the area alone, the skeleton, the prompt and the draft of its spine, and the skeletons a drafted design's areas are given. `main.go` also keeps what a draft took from each existing document in `design/replaces.md`, and hands a draft the rules a person states with `-rules`. |
-| `harness/reverse/` | `reverse.md`, what a drafting session is told, which under a root includes citing the root and, beside a contracts repository, filling `serves:` for each definition it serves that it can name a test for; `reverse.yaml`, the model and budget. `spine.md` is what a session drafting one area's spine is told. |
-| `harness/templates/` | `DESIGN.md`, the shape of a design, with the placeholders a skeleton fills, `{{NAME}}`, `{{DATE}}`, `{{FILES}}`, `{{VALIDATE}}`, `{{COMMITS}}`, `{{SECTIONS}}`, `{{REPOS}}` and `{{PARENT}}`; `change.md`, a note; `adopt.md`, the first note; `CLAUDE.md`, the rules for an agent; `harness.yml`, the CI workflow; `CLAUDE.nested.md` and `harness.nested.yml`, the same two for a repository under a root (roots/ADR-0009). For roots/ADR-0010, `change.md` carries a comment, for contracts repositories only, showing the `servers` block; `CLAUDE.nested.md` states both halves of the rule; and `harness.nested.yml` has one line, `{{CONTRACTS_CHECKOUT}}`, that bootstrap replaces with a checkout step for the contracts repository or removes. `spine.md` is the shape of a spine, with `{{AREA}}`, `{{REPO}}` and `{{FILES}}`. |
+| `harness/cmd/reverse/` | Reverse-engineering (ADR-0004): `survey.go` is the survey and the skeleton; `main.go` the five steps, the reply's two parts, and the writes; `where.go` what the `where` step works out for `bootstrap`: the rules file, and the runner the repository's workflows run on. `bootstrap_test.go` runs the real `bootstrap`. `spine.go` is the same steps for one area with `-spine`: the survey of the area alone, the skeleton, the prompt and the draft of its spine, and the skeletons a drafted design's areas are given. `main.go` also keeps what a draft took from each existing document in `design/replaces.md`, and hands a draft the rules a person states with `-rules`. |
+| `harness/reverse/` | `reverse.md`, what a drafting session is told, which under a root includes citing the root and, beside a contracts repository, filling `serves:` for each definition it serves that it can name a test for; `reverse.yaml`, the model. `spine.md` is what a session drafting one area's spine is told. |
+| `harness/templates/` | `DESIGN.md`, the shape of a design, with the placeholders a skeleton fills, `{{NAME}}`, `{{DATE}}`, `{{FILES}}`, `{{VALIDATE}}`, `{{COMMITS}}`, `{{NOTES}}`, `{{REPOS}}` and `{{PARENT}}`; `CLAUDE.md`, the rules for an agent; `harness.yml`, the CI workflow; `CLAUDE.nested.md` and `harness.nested.yml`, the same two for a repository under a root (roots/ADR-0009). For roots/ADR-0010, `CLAUDE.nested.md` states both halves of the rule; and `harness.nested.yml` has one line, `{{CONTRACTS_CHECKOUT}}`, that bootstrap replaces with a checkout step for the contracts repository or removes. `spine.md` is the shape of a spine, with `{{AREA}}`, `{{REPO}}` and `{{FILES}}`. |

@@ -104,31 +104,31 @@ rules:
   # its own, or the one YAML reader.
   - id: INV-036
     run: "go -C harness list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./... | grep -v -e '^harness/' -e '^harness$' -e '^gopkg.in/yaml.v3$' || true"
-# What a note under design/changes/ carries, from the date the rule began.
-notes:
-  from: 2026-11-24
-  sections: [Problem, Plan, Alternatives rejected, Files]
 ---
 
 # design-harness
 
 This is the design: what this repository is for, how it works, what must always
 hold, every decision in force with its reason and what was rejected, and which
-files realise it. It is current state, edited in place; git is its history. A
-change to the code starts with a note under `design/changes/` and ends with this
-file saying what is now true.
+files realise it. It is current state, edited in place; git is its history. It
+changes by a pull request of its own, which a person approves, and code is then held
+to it (ADR-0019).
 
 ## Scope
 
 This repository is a tool for writing down a codebase's design and architecture and
 enforcing them, made for codebases that agents work on: a method, and the scripts that
-enforce it. It does the work of an architect who reviews every change: it holds the code to
-the rules of the whole repository and to the rules of each area, by a deterministic
-check wherever one can be written and by a model reading the change wherever one
-cannot (ADR-0017). A design holds what must be governed and nothing else (ADR-0014). The method: each repository has one design document, the code is
-derived from it, a machine refuses a push in which the two disagree, and a session
-with no memory is asked whether the document alone is enough to understand the
-repository and to build a change.
+enforce it. It does the work of an architecture and design review board. The design is
+where the mandated decisions of a codebase are kept; people reason about a change to
+them and approve it; and the harness then holds every commit and every push to what
+was approved, by a deterministic check wherever one can be written and by a model
+reading the change wherever one cannot (ADR-0017, ADR-0019). It is not a way of
+specifying each change before it is built: a design holds what must be governed and
+nothing else (ADR-0014), it changes seldom once a project is established, and nothing
+is written into the repository to describe a change. The method: each repository has
+one design document, a machine refuses a commit or a push in which the code and the
+approved document disagree, and a session with no memory is asked whether a changed
+document can still be understood from its own text.
 
 It holds three things. `harness/` is everything a project needs to work this way: the
 checker, the review, the commands that draft a design and put it to a cold read, the
@@ -154,7 +154,7 @@ into (`spines:`), which tests must exist (`tests:`), the checks of the rules it 
 (`review:`, which is `required` unless it says `advice`, where a breach is said and
 nothing is refused, or `off`, where no session is run), whether a changed design is
 read cold (`coldread:`, with the same three values), and what the push asks for
-(`commits:`, `branches:`, `protection:`, `notes:`). `size:` is a number of lines a
+(`commits:`, `branches:`, `protection:`). `size:` is a number of lines a
 repository may set for its own documents; the method sets none. Each key is defined in
 the spine of the area that reads it.
 
@@ -167,20 +167,35 @@ numbers its own ids. Within a document an id is cited bare; an area's is cited f
 anywhere else as `checkout/ADR-0003`, and the design's is cited from a spine as
 `<repository>/ADR-0004`.
 
-**What happens to a change.** It starts with a note and ends with the design saying
-what is now true. `safe-push` is the one way it is pushed, and it runs, in order:
+**What happens to a change.** There are two kinds, and a change is one or the other
+(ADR-0019, INV-039).
+
+*A change to code* is nearly every change. It is held to the design as the default
+branch has it: the checker runs at every commit, and `safe-push`, the one way a branch
+is pushed, runs in order:
 
 1. **The checker.** It refuses what a machine can prove with no judgment: a file no
    document accounts for, a named test that does not exist, an id cited and defined
-   nowhere, a note missing a part, and any breach of a rule that has a check.
+   nowhere, any breach of a rule that has a check, and a change that alters the design
+   together with code.
 2. **The review.** One model session reads the change against the design and the spine
    of each area it touches, and names each rule the change breaks, by id, file and
    line. The command decides from what it reports, and a breach refuses the push
-   (ADR-0017).
+   (ADR-0017). The author of a change cannot let a finding stand: the code is changed
+   until it keeps the rule.
 3. **The push and the pull request**, which carries the checker's report and the
    review. CI runs the checker again. Holding a pull request to having been reviewed
    is a step in a project's CI that its implementer wires, from two commands the
    harness gives (review/INV-033). A person merges.
+
+*A change to the design* is a proposal: a rule or a decision added, changed, weakened
+or removed, or an area's boundary moved. It is a pull request of its own that alters
+no code. The checker runs on it; each document it alters is read cold, and one that
+cannot be explained is not pushed (coldread/ADR-0003); and the review says first, in
+the pull request, each rule it weakens and any code that already breaks a rule it adds.
+None of that approves it. A person reads it, reasons about it and merges it, and only
+then is code written against it. Why it changed is said in the pull request and its
+commit message, which git keeps.
 
 This repository is divided into seven areas, and uses the method on itself:
 
@@ -219,6 +234,9 @@ Two packages belong to no area, because every area uses them:
   change touches (ADR-0017). A session that reads a changed design cold may refuse it,
   and only by the verdict it ends with (coldread/ADR-0003). A session that drafts
   replaces nothing a person wrote unless that person forces it (adoption/ADR-0004).
+- **People decide the design; the harness enforces what they decided.** No session and
+  no command approves a change to the design, and nothing an author writes excuses
+  code from a rule (ADR-0019).
 - **Adopting takes nothing away.** It overwrites no file and replaces no hook a
   project already uses. What it adds that can refuse a push is the refusal to push
   `main`, and the checker, against frontmatter written so that it passes; the project's
@@ -247,11 +265,23 @@ critical rules that keep the overall design good.
   refused. *(`test: TestAnInvariantIsHeldByACheckATestOrTheReviewAndNeverByNothing`)*
 - **INV-032** — The command decides a review's verdict, not the session. A finding
   refuses only where it names a rule that was handed over and a file the change
-  touches; a rule weakened refuses where the document named is the design or a spine as
-  the change alters it, whether or not the rule is still defined, since the change may
-  have removed it; a finding is overruled only in the change's note, with a reason; a
-  reply with no verdict is not a pass.
+  touches; a rule weakened is counted where the document named is the design or a
+  spine as the change alters it, whether or not the rule is still defined, since the
+  change may have removed it, and it refuses nothing: it is said first in the pull
+  request, for the person who approves the design; nothing the author of a change
+  writes lets a finding stand; a reply with no verdict is not a pass.
   *(`test: TestAFindingRefusesOnlyWhereItsRuleAndItsFileAreTheChanges`)*
+- **INV-039** — A change alters the design or the code, and never both. The design is
+  `design/DESIGN.md` and the spines: their text and every key of their frontmatter but
+  the lists that account for the code, `files:` and `tests:`, of the design and of each
+  area, which change when a file or a test is added and decide nothing. A change that
+  alters anything else of them together with a file the design accounts for is refused
+  at the commit and at the push, so that code is only ever held to a design a person
+  has already approved. *(the checker, `test:
+  TestAChangeAltersTheDesignOrTheCodeAndNeverBoth`)*
+- **INV-040** — The checker runs at every commit as well as at every push: the
+  `pre-commit` hook runs it, without the repository's own gate, and refuses the commit
+  where it fails. *(`test: TestACommitTheCheckerRefusesIsNotMade`)*
 - **INV-035** — No session the harness starts is given a tool that writes or runs a
   command: a session reads and answers, and only a command writes. The flags a session
   is started with are written in `internal/session` and nowhere else, so that there is
@@ -290,15 +320,19 @@ that due. None is accepted as final.
 |---|---|---|---|
 | A design holds only what must be governed (ADR-0014) | The prompts and the documents say so; the checker says what each document weighs; the comprehension cold read lists what the document holds that needs no governing, as advice. Whether each rule earns its place is still decided by a person | A cold read whose list is known to be right, tried on designs with planted rules of one function, and then counted in its verdict | The first design merged with rules of one function that the list did not name |
 | ADR-0017: how often the review is wrong | Measured on the kept cases, whose results are in `harness/review/cases.md`: small changes, a breach seen only through a file the change does not touch, a change across three places and two spines, and a change of over 500 files. `review -last N` replays it over a repository's own history. Not measured: a real repository's largest changes, a design with dozens of spines, any model but the configured one | A case added each time the review misses a breach or cries one in use | The first breach merged that the review passed |
-| ADR-0017: who overrules | The author of the change writes the overrule, and the author is often an agent. It is put first in the pull request and counted by the checker; nothing limits it | Whatever the count shows is needed: a second reader of each overrule, or a limit | The first overrule merged that should not have been |
+| ADR-0019: a person approved it | The harness makes a change to the design a pull request of its own and says first what it weakens. Whether a person read and approved it is the server's to hold: a required approval, or a rule that names who must approve a change under `design/`. The harness does not read that setting, and an agent with the right to merge could merge its own proposal | `protection` reading that the default branch requires an approval, and that `design/` has an owner where the server has such a rule | The first design change merged that no person approved |
+| ADR-0019: a wrong finding | Where the review wrongly says code breaks a rule, the author cannot let it stand. The ways on are to ask again, which the pull request then says; to make the rule say what it means, by a proposal; or `review: advice` | How often it happens, counted from the refusals a repository keeps | A change held up by a finding that a person judged wrong |
+| INV-039, INV-040, ADR-0019: approved before built | These were proposed and approved as a change to the design alone, as ADR-0019 asks, so the code does not do them yet: the checker does not refuse a change that alters the design with code, there is no `pre-commit` hook, the review still refuses a rule weakened unless a note names it and still reads an overrule, and adoption still writes a first note | The change to the code that follows this one, with the tests the two invariants name | This design merged |
+| INV-040 | The hooks are installed by `harness/hooks/install`, once in each clone; a clone where nobody ran it commits unchecked, and the push and CI are what catch it | none the harness can give: git does not carry hooks with a clone | not due |
 | INV-012 | a check refuses a path on one person's machine; that nothing names a particular project is held by the review | none a pattern can give without a list of every project's name | not due |
 
 ## How a change lands
 
-As *What happens to a change* says above: a note, a change branch, `harness/safe-push`,
-a pull request, and a person merges. One thing more holds here. A change to `harness/`
-is a change to what every project that updates will get, so its note says what a
-project that already has the harness must do, or that it need do nothing.
+As *What happens to a change* says above: a change branch, `harness/safe-push`, a pull
+request, and a person merges; a change to this design or a spine first, on its own.
+One thing more holds here. A change to `harness/` is a change to what every project
+that updates will get, so its pull request says what a project that already has the
+harness must do, or that it need do nothing.
 
 ## Decisions
 
@@ -331,7 +365,7 @@ because a reader should never have to work out which of two statements still hol
 ### ADR-0002 — The checker proves a few small things, and refuses on each
 
 The machine checks only what it can be right about every time: files accounted for,
-named tests present, ids that land, notes with their parts. Each is a refusal with a
+named tests present, ids that land, a change that is the design's or the code's. Each is a refusal with a
 line saying what and where, and there are always two fixes: amend the design or change
 the code. What the frontmatter does not state, the checker does not check.
 
@@ -525,20 +559,20 @@ A model is sometimes wrong, and the decision is built around that:
   not handed, or a file the change does not touch, refuses nothing.
 - The session is told to report only what it can anchor to a rule's id and a changed
   line, and that it is not a general code reviewer.
-- A wrong finding is overruled in the change's note, under `Overruled`, with a reason.
-  That is on the record and is read by whoever merges. There is no flag that skips the
-  review.
+- There is no flag that skips the review, and nothing the author writes lets a finding
+  stand (ADR-0019). Until 2026-12-01 a finding could be overruled in a note of the
+  change; the author is often an agent, and an agent overruling a correct finding was
+  the likeliest way for a breach to merge.
 - A repository may set `review: advice` while it learns how the review behaves on its
   code, or `review: off`, and then the checker refuses every invariant nothing holds.
 
 A review that can be gone around holds nothing, so each way around it found is closed
 or said (review/INV-033, review/INV-034). A pull request opened without `safe-push` is caught by a
 step in CI, which runs the review or asks for its record; the harness gives the commands
-and each project wires the step, as this repository's own workflow does. A change to the design alone is
-reviewed, and a rule weakened without the change's note naming it is refused: the
-design can always be changed, and never in passing. A session run by something other
-than `claude`, findings the author overruled, and code that passed only on being asked
-again are each put first in the review, for whoever merges.
+and each project wires the step, as this repository's own workflow does. A change to the design is
+reviewed too: each rule it weakens is said first in the pull request, for the person
+who approves it. A session run by something other than `claude`, rules weakened, and
+code that passed only on being asked again are each put first in the review.
 
 How often the review is wrong is measured and kept: `harness/review/cases.md` holds
 how the review did on the cases under `harness/review/cases/`, and a test fails when the
@@ -555,6 +589,67 @@ prompt, the model or the cases change without the review being tried on them aga
   them; CI repeats what was already said. CI is the second line, and a project wires it.
 - **Let the session's own verdict stand.** Then one invented rule id refuses a change.
 - **A flag to skip the review.** It would be used, and nothing would record why.
+
+### ADR-0019 — The design changes by a pull request of its own, which a person approves, and then the code is held to it
+
+The harness is a review board for a codebase's architecture. The design is where the
+mandated decisions are kept, and the harness applies them to every commit and every
+push. The owner, on 2026-12-01: "if we want to change the design, the design changes
+need to be proposed as a PR to change them before code can be committed against the
+changed design rules. humans need to reason about and approve changes to the design,
+then the harness enforces those decisions."
+
+Until then a change could amend a rule and the code together, and the code was judged
+against the rule as amended. The instructions said so: change the code, or amend the
+rule in the same change. An agent whose code broke a rule could loosen the rule in the
+same pull request, and the breach merged unless whoever merged noticed one altered line
+of the design among the code. A finding could also be overruled by its own author, in a
+note. And every change to code was asked to start with a note under `design/changes/`,
+which made the method a process each change paid for, and filled the repository with
+documents that decided nothing.
+
+So:
+
+- A change alters the design or the code, never both (INV-039). The lists in the
+  frontmatter that account for the code, `files:` and `tests:`, are not design: they
+  say where the code is and which tests exist, and they change with it.
+- A change to the design is a pull request of its own. The harness checks it, has it
+  read cold, and says first what it weakens. A person approves it. Requiring that
+  approval is the server's work, a required review or a rule naming who approves
+  changes under `design/`, and each project's to set.
+- Code is held to the design as approved, at every commit by the checker (INV-040) and
+  at every push by the checker and the review.
+- Nothing the author of a change writes excuses it. Where the review refuses a change,
+  the code is changed; or, where the rule is wrong, a change to the rule is proposed.
+- Nothing is written into the repository to describe a change. A design's decisions
+  carry their own reasons and what was rejected; why one changed is in the pull
+  request and the commit message, and git keeps both. `design/changes/` is retired,
+  but for the contracts repository under a root, whose notes are a list of who serves
+  each definition (roots/ADR-0010).
+
+A rule states what will prove it when it is proposed, `test: <name>` in its text. The
+test arrives with the code, which adds its name to `tests:`; until then the review
+holds the rule. A check under `rules:` is design, and is proposed with the rule, with
+its list of the breaches already in the code.
+
+#### Alternatives rejected
+
+- **Amend the rule and the code in one change.** It was the rule until now. Whoever
+  wants the code through is the one editing the rule, and the edit is one line among
+  many.
+- **Let a model approve a change to the design.** A model can say what a change
+  weakens and whether the text can be followed. Whether the architecture should change
+  is a judgment for the people answerable for it.
+- **Let the author overrule a finding, on the record.** The record was read by whoever
+  merged, if they read it. An escape the author holds is not a review.
+- **A note in the repository for each change, or for each change to the design.** Git
+  already keeps what changed and why. Notes pile up beside the code, are read once and
+  go stale.
+- **Have the harness require the approval itself.** It runs on the author's machine,
+  where the author could answer for the reviewer. The server is where a second person
+  is.
+- **Forbid any edit to the design's files with code.** Adding a file under a new path,
+  or a test, would then need a proposal, and people would stop keeping the lists true.
 
 ## Files
 
