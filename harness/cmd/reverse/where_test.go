@@ -21,6 +21,7 @@ func TestTheRulesFileIsTheOneThatHoldsTheInstructions(t *testing.T) {
 		want           string
 	}{
 		{"neither file", "", "", "", ClaudeFile},
+		{"an AGENTS.md and no CLAUDE.md at all", "", "# Theirs\n", "", AgentsFile},
 		{"rules of its own", "# Mine\n\nAlways run make test.\n", "", "", ClaudeFile},
 		{"rules of its own, and an AGENTS.md beside it", "# Mine\n\nAlways run make test.\n", "# Theirs\n", "", ClaudeFile},
 		{"an import and nothing else", "@AGENTS.md\n", "# Theirs\n", "", AgentsFile},

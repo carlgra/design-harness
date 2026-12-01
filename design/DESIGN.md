@@ -375,7 +375,9 @@ and change what refuses its pushes.
 
 What bootstrap writes around the copy fits the repository it finds. The method's rules
 go in the file that holds the repository's standing instructions: `AGENTS.md` where
-`CLAUDE.md` is a link to it or only imports it, `CLAUDE.md` otherwise. Rules added to a
+`CLAUDE.md` is a link to it or only imports it, or where there is an `AGENTS.md` and no
+`CLAUDE.md` at all, in which case a `CLAUDE.md` that only imports it is written beside
+it; `CLAUDE.md` otherwise. Rules added to a
 file that only points elsewhere are read by the one agent that follows the pointer's
 file and by no other, and those agents are then told nothing of the design, the notes
 or `safe-push`. Bootstrap says which file it chose, because the choice is made from what

@@ -72,6 +72,11 @@ inside one function or file stays in the code. It is current state, edited in pl
 change to the code starts with a note under `design/changes/` and ends with this
 file saying what is now true.
 
+Where this document says `TODO(design)`, a draft could not answer from the code and a
+person must: the mark is followed by the question. `(inferred)` marks what a draft read
+from the code and nobody has confirmed. The checker counts the marks left. Delete this
+paragraph with the last of them.
+
 ## Scope
 
 {{PARENT}}
@@ -119,9 +124,16 @@ A change starts with a note under `design/changes/<date>-<slug>.md`: the
 problem, the plan, the alternatives rejected, and the files to change and why.
 Work happens on a change branch, `feat/<what>` or `fix/<what>` unless `branches:` in the
 frontmatter says otherwise, never on `main`. `harness/safe-push`
-runs the checker and the repository's own gate, pushes the branch and opens the
-pull request; CI runs the checker again, and `main` is protected behind it. A
-person merges. The change ends with this document saying what is now true.
+runs the checker, which also runs the repository's own gate once `validate:` in the
+frontmatter names one, has the change reviewed against this document, pushes the branch
+and opens the pull request. CI runs the checker again. Once `main` is protected on the
+server, and `protection: required` is switched on in the frontmatter to hold it so,
+nothing reaches `main` any other way. A person merges. The change ends with this
+document saying what is now true.
+
+The checker is `harness/cmd/check`. It refuses a source file under no glob in `files:`,
+a test named in `tests:` that does not exist, an id cited and defined nowhere, and a
+breach of a rule that has a check under `rules:`.
 
 ## Decisions
 

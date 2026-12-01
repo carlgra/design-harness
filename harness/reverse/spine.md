@@ -83,7 +83,11 @@ range: "the ids here are those `docs/architecture.md` gave them; a gap is a rule
 an area's spine, and new ones follow the highest".
 
 List in the frontmatter, under `replaces:`, the path of every existing document you
-brought a rule in from. The checker then names each one until a person has retired it,
+brought a rule in from, with one exception: a document the design already lists under
+its own `replaces:`, which you can see in the design's frontmatter above, is the
+design's to retire unless it lies inside this area. One document replaces each old
+one. Where such a document is inside this area, list it here and say in the last part
+of your reply that it should come off the design's list. The checker then names each one until a person has retired it,
 and the last part of your reply tells that person what you took from it and what you
 left.
 

@@ -88,6 +88,16 @@ if [ "$STANDALONE" -eq 0 ] && [ ! -e "$T/harness" ]; then
     if [ -f "$dir/harness/FRAMEWORK.md" ] && [ -f "$dir/harness/go.mod" ] && [ -f "$dir/design/DESIGN.md" ]; then
       ROOT="$dir"; UP="$up"; SUB="$sub"; break
     fi
+    # A ROOT WHOSE HARNESS IS AN EARLIER FORM IS STILL A ROOT. Taken for no
+    # root, this project would be given a harness of its own, checked by
+    # other rules than its siblings and left behind by every update of the
+    # root's. So it stops here, and says which to do first.
+    if [ ! -f "$dir/harness/FRAMEWORK.md" ] && [ -f "$dir/design/DESIGN.md" ] && [ -d "$dir/harness/cmd/check" ] \
+       && [ -f "$dir/harness/go.mod" ] && [ -f "$dir/harness/safe-push" ]; then
+      die "$dir is a root above this project, and its harness is an earlier form of this one.
+Update the root first, then run this again:  $0 --update $dir
+Or give this project a harness of its own:    $0 --standalone $T"
+    fi
     [ "$dir" != "/" ] || break
     sub="$(basename "$dir")/$sub"; up="$up/.."; dir="$(dirname "$dir")"
   done
@@ -200,6 +210,11 @@ RULES="$(where rules)"
 [ -n "$RULES" ] || RULES="CLAUDE.md"
 BECAUSE="$(where rules_because)"
 [ -z "$BECAUSE" ] || BECAUSE=" ($BECAUSE)"
+# Where the rules go to AGENTS.md and there is no CLAUDE.md, one is written
+# that only imports it, so that an agent which reads CLAUDE.md reads the same
+# rules and there is still one copy of them.
+POINTER=0
+if [ "$RULES" = "AGENTS.md" ] && [ ! -e "$T/CLAUDE.md" ] && [ ! -L "$T/CLAUDE.md" ]; then POINTER=1; fi
 if [ ! -f "$T/$RULES" ]; then
   fill "$H/templates/$CLAUDE_TEMPLATE" > "$T/$RULES"
   did wrote "$RULES$BECAUSE"
@@ -231,6 +246,10 @@ elif grep -q 'design-harness:begin' "$T/$RULES"; then
 else
   { printf '\n## The design, and how a change lands\n\n'; fill "$H/templates/$CLAUDE_TEMPLATE" | sed '1,2d'; } >> "$T/$RULES"
   did added "the method's rules, at the end of $RULES$BECAUSE"
+fi
+if [ "$POINTER" -eq 1 ]; then
+  printf '@AGENTS.md\n' > "$T/CLAUDE.md"
+  did wrote "CLAUDE.md, which only imports AGENTS.md: one copy of the rules, read by every agent"
 fi
 
 # --------------------------------------------------------------------------
