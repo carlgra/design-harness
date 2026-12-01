@@ -21,14 +21,21 @@ Several repositories under one root: the map, citations of the root, and the con
 
 ## How it works
 
-**Several repositories.** A system is usually several repositories: each service in
-its own, checked out side by side inside a project folder, with a contracts repository
-beside them holding the definitions they talk through. The project folder is itself a
-repository, the root. Its design holds what binds all of them, and its frontmatter lists them
-under `repos:`, the map. An entry is a `path:` relative to the root; a `kind:` in the
-root's own words (service, platform), of which the harness gives meaning to one,
-`contracts`, the repository that holds the definitions the others talk through; a `remote:` it is cloned from, left out for one that is local only; and
-`status: planned` for one that is decided and does not exist yet:
+**Root, nested repository, contracts repository.** A root is a repository whose design
+lists the repositories checked out beneath it (ADR-0009). A nested repository has a design
+of its own and runs the root's harness by relative path (INV-016). Every command finds its
+repository from the directory it was typed in, and the root as the nearest directory above
+that holds both a design and a harness. A repository's name is the last part of its
+`origin` remote without `.git`, or its directory's name when it has no remote; a citation
+of the root is qualified by that name, `project/ADR-0004`, and one qualified by any other
+name is not looked up. The contracts repository is the first entry of the map whose kind
+is `contracts` and that is not planned.
+
+**The map** is `repos:` in the root's frontmatter. An entry has a `path:` relative to the
+root; a `kind:` in the root's own words, of which the harness gives meaning to one,
+`contracts`; a `remote:` it is cloned from, left out for one that is local only; and
+`status: planned` for one that is decided and does not exist yet. A missing or empty
+`repos:` is no map, and nothing is held to it.
 
 ```yaml
 repos:
@@ -42,134 +49,70 @@ repos:
     kind: service
     status: planned
 ```
- A repository nested under a root
-has a design of its own and no harness of its own. It runs the root's by relative
-path, `../harness` one level down, and what the root decided binds it and is cited by
-the root's name, `project/ADR-0004`. Every command finds its repository from the
-directory it was typed in and the harness from the nearest directory above that holds
-one, so the same commands work at the root and beneath it. The root is found the same
-way: the nearest directory above a repository that holds both a design and a harness.
-A repository's name, the root's included, is the last part of its `origin` remote
-without `.git`, or its directory's name when it has no remote; that is the name a
-citation of the root is qualified by. A nested repository is worked on in place, under
-its root: checked out with no root above it, it has no harness to run, which is why
-its CI checks the root out around it. A citation qualified by any name other than the
-root's found on disk is not looked up.
 
-- `cmd/sync` makes the disk match the map: it clones a listed repository that is
-  missing, fetches one that is there, skips one marked planned, and never merges.
+`cmd/sync` makes the disk match the map: it clones a listed repository that is missing,
+fetches one that is there, skips one marked planned, and never merges. The checker holds
+the other direction (INV-014): a repository on disk is any directory under the root with a
+`.git` of its own that is not a linked worktree, a vendored checkout included. It follows
+a citation of the root into the root's design (INV-015). `cmd/reverse`, at a root, writes
+the map from the repositories it finds, with a kind guessed from each name for a person to
+correct.
 
-- The checker, at a root whose frontmatter has a map, refuses a repository found on disk
-  under it that the map does not list: any directory with a `.git` of its own that is
-  not a linked worktree, a vendored checkout included, which is then listed with no
-  remote. Frontmatter with no `repos:`, or an empty one, is no map and nothing is held to
-  it. In a nested repository it follows a citation
-  qualified by the root's name into the root's design, and refuses one not defined
-  there.
+**The contracts rules** (ADR-0010) are switched on by one thing: a map entry of kind
+`contracts`. Where no entry has the kind and the signs of a contracts repository are
+there, a `serves:` key, a `servers` block or a hand-written `.proto` file, the checker
+says in one line that the rules are off, and refuses nothing for it.
 
-- The checker holds a definition to having someone who serves it, where the root's
-  map lists a repository of kind `contracts` (ADR-0010). A definition is an RPC, or a
-  field of a top-level message whose name ends `Request`, fields in a `oneof` included
-  and those of a message nested inside it not, in a `.proto` file a person wrote: any
-  that is not under `gen/` at the top of the repository, nor under a directory named
-  `vendor` or `node_modules` at any depth; its name is package, service or message, and RPC or field, joined by dots:
-  `billing.v1.BillingService.CreateInvoice`, `billing.v1.CreateInvoiceRequest.currency`.
-  A file with no `package` line names its definitions without one:
-  `BillingService.CreateInvoice`.
+A definition is an RPC, or a field of a top-level message whose name ends `Request`, in a
+`.proto` file a person wrote: one not under `gen/` at the top of the repository, nor under
+a directory named `vendor` or `node_modules`. Its name is package, service or message, and
+RPC or field, joined by dots: `billing.v1.BillingService.CreateInvoice`,
+`billing.v1.CreateInvoiceRequest.currency`. A definition is new when the working tree has
+it and the merged state, the remote's default branch as last fetched, does not. The fields
+of a request message that is itself new are not listed one by one.
 
-  In the contracts repository, every note the rules bind carries a fenced block whose
-  info string is `servers`: a YAML list of the definitions the change adds, each with
-  the repository that serves it and the ones that call it, by their paths on the
-  root's map, or `[]` when it adds none.
+A change note in the contracts repository carries a fenced block whose info string is
+`servers`: a YAML list of the definitions the change adds, each with the repository that
+serves it and the ones that call it, by their paths on the map, or `[]` when it adds none.
 
-  ````
-  ```servers
+````
+```servers
+- name: billing.v1.CreateInvoiceRequest.currency
+  server: billing
+  callers: [ledger]
+```
+````
+
+A serving repository answers under `serves:` in its own frontmatter, each item a
+definition's `name:` and the `test:` that covers it:
+
+```yaml
+serves:
   - name: billing.v1.CreateInvoiceRequest.currency
-    server: billing
-    callers: [ledger]
-  ```
-  ````
+    test: TestAnInvoiceIsIssuedInItsCurrency
+```
 
-  The checker refuses a bound note with no block, an entry whose server or caller is
-  not on the map or that names no caller, and any RPC or request field the working
-  tree has that the merged state does not and no note lists. A field is new only when
-  its request message already exists at the merged state: the fields of a request
-  message that is itself new are never listed one by one, whether or not an RPC takes
-  it yet, because the RPC that comes to take it is listed. Every entry of every note is
-  validated, whatever the note's date: an entry with no `name:`, no `server:` or no
-  caller is refused, and so is one whose server or caller has left the map. A note may
-  have several blocks and a name may be listed in more than one note; all are read, and
-  in the server each entry that names it binds. A repository the map marks planned is
-  on the map, and may be named as a server or a caller. A server may be listed among
-  its own callers. The merged state is the remote's
-  default branch as last fetched: `origin/HEAD`, else `origin/main`, else
-  `origin/master`. In the contracts repository, where there is a remote and none of
-  those is present, the checker refuses and says how to set one, since reading a branch
-  against itself would pass everything; a repository with no remote at all has merged
-  nothing anywhere and is read against its own `HEAD`. A server reading the contracts
-  repository beside it falls back to that checkout's `HEAD`, which in CI is the default
-  branch and on a machine may bind it to an entry not yet merged, never to fewer.
+In the contracts repository the checker refuses (INV-017):
 
-  In every other repository under that root, the checker reads the contracts
-  repository's notes and definitions at its merged state, and for each entry naming
-  this repository as server whose name a merged definition declares, requires an item
-  under `serves:` in this repository's frontmatter with a `test:`. Every test `serves:`
-  names must exist, and that is held in every repository, under a root or not and
-  whatever the map says, since it needs no contracts repository to be found:
+- a note the rules bind that has no `servers` block; which notes are bound follows
+  `notes: from:`, while every note is read for entries whatever its date;
+- an entry with no name, no server or no caller, or whose server or caller is not on the
+  map;
+- a new definition that no note lists;
+- a remote with no default branch fetched, since a branch read against itself would pass
+  everything.
 
-  ```yaml
-  serves:
-    - name: billing.v1.CreateInvoiceRequest.currency
-      test: TestAnInvoiceIsIssuedInItsCurrency
-  ```
+In every other repository under the root it refuses (INV-018):
 
-  A block inside an HTML comment, as the note template shows one, or quoted inside
-  a longer fence, is not a block and lists nothing. A malformed block, one never
-  closed or not a list, is refused where it is read, in the contracts repository and
-  in every server that reads its notes, and never taken for an empty one; whether an
-  entry's server and callers are on the map is checked in the contracts repository
-  only, so one repository never goes red for the wording of another's note. Every note of the contracts repository is read for
-  entries, whatever its date; only the requirement that a note has a block follows
-  `notes: from:`. An entry in a note whose definition has not merged binds nothing: it
-  is a design.
-  An entry on an unmerged branch of the contracts repository binds nothing. A contracts
-  repository that is not checked out is a refusal, not a skip, in a repository that
-  must read it. At a root, and under a root with no contracts repository, none of this
-  applies but the existence of the tests `serves:` names; a contracts repository the map marks `status: planned` is no contracts
-  repository yet, and where a map lists more than one the first that is not planned is
-  the one.
+- an entry naming this repository as server, whose definition has merged, with no item
+  under `serves:` that names a test;
+- a contracts repository that is not checked out;
+- a test `serves:` names that does not exist, which is held in every repository, under a
+  root or not.
 
-  The rules are switched on by one thing, a map entry whose kind is `contracts`, so a
-  root that lists its repository of definitions under a kind of its own has all of
-  them off. The checker says so. Where no entry of the map has the kind, planned or
-  not, and the signs of a contracts repository are there, it prints one line with the
-  summary, `harness: the contracts rules are off: …`, giving each sign, the map that
-  lacks the kind, and what to do; it refuses nothing for it and the run still passes.
-  The signs are a `serves:` key in a design, a `servers` block in a note, and a
-  `.proto` file a person wrote. In a nested repository they are looked for in that
-  repository. At a root with a map they are looked for in each listed repository that
-  is on disk and not planned. A repository under no root, and a root with no map, are
-  told nothing. A repository under the root that the map does not list yet is held as a
-  server: it must be able to read the contracts repository, and no entry binds it until
-  the map lists it, since an entry naming a server off the map is refused in the
-  contracts repository.
-
-  The root's map is read at check time for this and for nothing else: to find which
-  repository is which. No rule is taken from the root's frontmatter when a nested repository
-  is checked (INV-016).
-
-- `cmd/reverse`, in a nested repository, says in the survey where it sits and which
-  siblings the root lists; writes a skeleton whose frontmatter takes the root's `commits:`
-  and the sections the root asks of a note, and whose scope says how the root is cited;
-  and hands a drafting session the root's design after the shape, to cite and not
-  restate. It is not handed the contracts repository's entries: it is told where the
-  sibling is and reads it with the tools it has, and says so if it cannot. The first
-  note it writes carries every section that frontmatter asks for, since
-  the note is dated the day the rules begin. At a root it writes the map into the
-  skeleton from the repositories it
-  finds, with a kind read from each one's name: `contracts` for one called
-  `contracts`, `protos`, `api`, `schemas` or the like, `service` for any other, there
-  for a person to correct.
+A malformed block is refused wherever it is read and never taken for an empty one. Whether
+an entry's server and callers are on the map is checked in the contracts repository only,
+so one repository never goes red for the wording of another's note.
 
 ## What must always hold
 

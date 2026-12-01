@@ -35,131 +35,88 @@ Bringing the method to a repository: bootstrap, the survey, the skeleton, the dr
 
 ## How it works
 
-- `cmd/reverse` writes down the design of a repository that has code and no design.
-  `survey` lists what a machine can see. `skeleton` writes a `design/DESIGN.md` whose
-  frontmatter accounts for every file and whose body is questions. `draft` starts one session
-  in the repository with the tools that read, `Read`, `Grep` and `Glob`, and no other,
-  hands it `harness/reverse/reverse.md`, the survey and the shape to fill, and writes
-  its reply to `design/DESIGN.md` and to the project's section of the rules file. `prompt`
-  prints what that session would be handed. A fifth step, `where`, is for scripts: it
-  prints what `bootstrap` needs to know of a repository as `key=value` lines. `rules=` is
-  the rules file, and `rules_because=` why, when it is not `CLAUDE.md`. `runs_on=` is
-  the runner the repository's workflows run on, or in its place `runs_on_check=` says
-  what they run on when that is not one runner. Under a root it
-  prints `root=`, the root's name, which is
-  that of its `origin` or, with none, of its directory; `path=`, this repository's path
-  from the root with forward slashes, `billing` or `services/billing`; and where the
-  root's map lists a contracts repository beside it, `contracts_path=`, its path from
-  the root, and `contracts_remote=`, its remote as the map gives it. `bootstrap` reads
-  the first for where to write the rules and the rest to write a CI workflow.
+**`cmd/reverse`** writes down the design of a repository that has code and no design
+(ADR-0004). Its steps:
 
-  The rules file is the file at a repository's root that holds its standing
-  instructions for an agent. It is `AGENTS.md` where `CLAUDE.md` is a link to it, or
-  holds nothing but an import of it: `@AGENTS.md` or `@./AGENTS.md` on a line of its
-  own, and no other line that is not blank or a heading. A file that already holds the
-  method's rules is the rules file, `CLAUDE.md` before `AGENTS.md`, so that an update
-  finds them where they are. In every other case it is `CLAUDE.md`, one that imports
-  `AGENTS.md` among lines of its own included. `bootstrap` and `draft` both ask
-  `RulesFile`, in `where.go`, and neither decides it again.
+- `survey` lists what a machine can see, including the directories that changed in the
+  same changes, which is the evidence an area's boundary is drawn from.
+- `skeleton` writes a `design/DESIGN.md` whose frontmatter accounts for every file and
+  whose body is questions (INV-008).
+- `draft` starts one read-only session in the repository, hands it
+  `harness/reverse/reverse.md`, the survey and the shape to fill, and itself writes the
+  reply to `design/DESIGN.md` and to the project's section of the rules file (INV-007).
+- `prompt` prints what that session would be handed.
+- `where` is for scripts: it prints as `key=value` lines what `bootstrap` needs to know
+  of a repository: its rules file, the runner its workflows run on, and under a root its
+  place in the root and the contracts repository beside it.
 
-  The runner is read from the `runs-on:` of every job in every `.yml` or `.yaml` file
-  under `.github/workflows/`, `harness.yml` aside, since that is the file being
-  written. A plain label is one word of letters, digits, `.`, `_` and `-`:
-  `ubuntu-latest`, `self-hosted`. Where every job that names a runner names the same
-  plain label, that is the runner. Where they name two, or one names a list, an
-  expression such as a matrix's value, or a group, or a workflow cannot be parsed,
-  there is no one runner, and what was found is given in words. A job that calls
-  another workflow names no runner and is passed over. With no workflow to read
-  nothing is printed. A skeleton is known by one line it carries,
-  the comment `<!-- design:skeleton -->` on a line of its own, which `internal/design`
-  recognises for every command; the comment written inside a sentence, as this
-  document writes it, is not the mark. A draft does not carry it, so once a draft
-  is written the document counts as someone's and a second draft needs `-force`. The
-  project's section of the rules file is what lies between the comments
-  `<!-- design:project:begin -->` and `<!-- design:project:end -->`. The method's
-  own rules sit above it between `<!-- design-harness:begin -->` and
-  `:end -->`, come from `templates/CLAUDE.md` whichever file they are written to, and are never written by a session.
-
-- `templates/` holds the shapes: the design, a change note, the adoption note,
-  `CLAUDE.md`, and the CI workflow.
-
-`bootstrap`, at this repository's root, is POSIX shell. Given a project, new or old, it copies
-`harness/` in, then writes the rules file or adds the method's rules to the end of one
-that exists, and says which file that is when it is not `CLAUDE.md`, the CI workflow, then the skeleton and the first note, then installs the
-hooks, and runs the checker. Each of those is skipped when the thing is already there,
-and a `harness/` directory that is not this harness stops it before anything is
-written. A `harness/` is this harness when it holds `FRAMEWORK.md`. It is an earlier
-form of this harness when it does not, and holds `cmd/check/`, `go.mod` and
-`safe-push`: `--update` replaces that as it replaces a current one, and without
-`--update` bootstrap stops and says to run it with `--update`, since the templates and
-commands the other steps need are not in an earlier form. Anything else called
-`harness/` is the project's own directory, and neither form of the command writes to
-it. The CI workflow is written from a template whose one job runs on
-`ubuntu-latest`. Where the repository's own workflows all run on one other runner,
-bootstrap writes that runner in its place and says so. Where they give no one runner,
-it leaves the template's and prints that `runs-on:` is a line to check, with what the
-workflows run on. The same is done for a nested repository's workflow. `--update` is the one thing that replaces, and it replaces what is the
-harness's: it swaps a project's `harness/` for this one, whole, keeping only the
-project's two settings files, `coldread/coldread.yaml` and `reverse/reverse.yaml`;
-and it rewrites the method's rules in the rules file, the lines between their two marks,
-from the current template, leaving every line outside the marks as it was, and writing
-the file in place so that one reached through a link stays a link. In a
-repository nested under a root there is no harness to swap, so `--update` there
-rewrites the rules alone, from the root's templates. A change a project made to its
-own copy is lost from the working tree by that and shows in `git diff`, where the
-person updating decides what to keep.
-
-What bootstrap prints last depends on what it did. After adopting, it is the steps to a
-design: draft, read, cold read, commit. After `--update` it is what an update leaves:
-read the diff, run the checker, commit; none of the steps to a design, since the
-project has one. A design may name tests that live in the harness. Before `--update`
-swaps the harness it lists the Go tests the old one holds, and afterwards prints each
-that the new one does not hold and `design/DESIGN.md` mentions, so that a person knows
-which names the checker is about to refuse and why. The checker, run at the end as
-always, refuses them in its own words; bootstrap still finishes.
-
-Run on a repository under a root, `bootstrap` adopts it as nested: it copies no
-harness; writes `CLAUDE.md` from `templates/CLAUDE.nested.md`, which names the path to
-the root's harness and says to read the root's rules first; writes a CI workflow from
-`templates/harness.nested.yml` that checks the root out and this repository inside it,
-if the root has a GitHub origin to check out; installs the root's hooks by relative
-path; and prints the entry for the root's map and the line for its `.gitignore`, which
-are the root's files and a person's to change. `--standalone` gives such a repository
-a copy of its own instead; it is still a repository under the root: it belongs on the
-map, its skeleton takes the root's rules the same way, and its citations of the root
-are followed. The first note bootstrap writes in a contracts repository carries an
-empty `servers` block; the repository is known for one by its kind on the root's map,
-or, adopted before the map lists it, by its name. A repository adopted when merged
-contracts already name it as a server is refused by the checker from its first run,
-for each definition it has no test named for: bootstrap prints the refusals and
-finishes, and they are the first thing its design has to answer. That is the one case
-in which a project bootstrap has run on does not pass (INV-009). The nested CI workflow checks out this repository with its whole
-history, so that what a branch adds is read against what is merged, and the contracts
-repository beside it where the root's map lists one with a GitHub remote; where it
-lists one with no such remote bootstrap says the workflow cannot check it out, and the
-checker refuses in CI until a person adds the step. A private contracts repository
-needs a secret of its own, set by hand like the root's. The harness fixes no name for
-either: the workflow's comment suggests `ROOT_READ_TOKEN` or `ROOT_DEPLOY_KEY` for the
-root and `CONTRACTS_READ_TOKEN` or `CONTRACTS_DEPLOY_KEY` for the contracts
-repository, and a person names the one they set on its checkout step. It checks
-out the root's default branch, by the
-owner and name read from the root's `origin` when bootstrap ran; the secret a private
-root needs is named in the workflow's comment and set by a person. A root is bootstrapped first, then each repository in it.
-
-**Spines.** `coldread -spine <area>` hands
-its sessions the design and then that area's spine. `reverse skeleton -spine <area>`
-writes a spine's skeleton for an area the design already defines, and `reverse draft
--spine <area>` has one session read that area, handed the design and a survey of the
-area's files alone, and writes its reply as the spine, only over a skeleton. A draft of
-the design itself that defines areas has each one's skeleton written with it.
-`reverse survey` lists the directories that changed in the same changes, which is the
-evidence a boundary is drawn from. A draft, of the design or of a spine, is told to
-list under `replaces:` each existing document it brought a rule in from, and ends its
-reply with what it took from each and what it left; that list is kept in
+With `-spine <area>`, `skeleton` and `draft` do the same for one area's spine
+(INV-022); a draft of the design that defines areas has each one's skeleton written
+with it. `draft -rules <file>` hands the session rules a person states, to be written
+as invariants whether or not the code keeps them yet. A drafting session writes no
+`rules:` of its own. A draft lists under `replaces:` each existing document it brought
+a rule in from, and what it took from each and what it left is kept in
 `design/replaces.md`, a section to each drafted document, for the person who retires
-them. `reverse draft -rules <file>` hands the session rules a person states, to be
-written as invariants whether or not the code keeps them yet. A drafting session writes
-no `rules:` of its own.
+them.
+
+**The terms these commands share.**
+
+- The *rules file* is the file at a repository's root that holds its standing
+  instructions for an agent. It is `CLAUDE.md`, unless `CLAUDE.md` is only a link to
+  `AGENTS.md` or an import of it, or `AGENTS.md` alone already holds the method's
+  rules; then it is `AGENTS.md`. `bootstrap` and `draft` take the answer from one place
+  and neither decides it again.
+- The *method's rules* lie in the rules file between `<!-- design-harness:begin -->`
+  and `<!-- design-harness:end -->`. They come from `templates/CLAUDE.md` and are never
+  written by a session.
+- The *project's section* lies below them, between `<!-- design:project:begin -->` and
+  `<!-- design:project:end -->`. It is the only part of the rules file a draft writes.
+- A *skeleton* is known by the comment `<!-- design:skeleton -->` on a line of its own;
+  written inside a sentence, as here, it is not the mark. A draft does not carry it, so
+  a drafted document counts as someone's and a second draft needs `-force`.
+- The *runner* is the one plain label, such as `ubuntu-latest`, that every job in the
+  repository's own workflows names in `runs-on:`. Where they name more than one, or
+  something that is not a plain label, there is no one runner.
+
+**`templates/`** holds the shapes: the design, a spine, a change note, the adoption
+note, the rules for an agent, and the CI workflow, with a second form of the last two
+for a repository under a root.
+
+**`bootstrap`**, at this repository's root, is POSIX shell. Given a project, new or old,
+it copies `harness/` in, writes the rules file or adds the method's rules to the end of
+one that exists, writes the CI workflow, the skeleton and the first note, installs the
+hooks, and runs the checker. Each step is skipped when the thing is already there
+(INV-009). It ends by printing the steps a person takes next.
+
+- A `harness/` directory is this harness when it holds `FRAMEWORK.md`, and an earlier
+  form of it when it holds `cmd/check/`, `go.mod` and `safe-push`. An earlier form
+  stops bootstrap until it is run with `--update`. Anything else called `harness/` is
+  the project's own, and bootstrap stops before writing anything.
+- `--update` is the one thing that replaces, and only what is the harness's (INV-009).
+  A change a project made to its own copy of the harness is lost from the working tree
+  and shows in `git diff`, where the person updating decides what to keep. It also
+  prints each test the design names that the new harness no longer holds, since the
+  checker is about to refuse those names.
+- The CI workflow runs on the repository's runner where there is one. Where there is
+  not, the template's `ubuntu-latest` is left and bootstrap says that `runs-on:` is a
+  line to check.
+- Under a root, a repository is adopted as nested: it gets no harness of its own, rules
+  that name the root's harness and say to read the root's rules first, a CI workflow
+  that checks the root out with this repository inside it, and the root's hooks.
+  Bootstrap prints the entry for the root's map and the line for its `.gitignore`;
+  those are the root's files and a person's to change. A root is bootstrapped first,
+  then each repository in it.
+- `--standalone` gives a repository under a root its own copy of the harness. It is
+  still a repository under the root: it belongs on the map, takes the root's rules, and
+  its citations of the root are followed.
+- The nested workflow also checks out the contracts repository the root's map lists
+  beside this one. Where that has no GitHub remote, bootstrap says the workflow cannot
+  check it out, and the checker refuses in CI until a person adds the step. A private
+  root or contracts repository needs a secret, which a person sets and names on the
+  checkout step; the harness fixes no name for it.
+- A contracts repository's first note carries an empty `servers` block. A repository
+  that merged contracts already name as a server does not pass until its design names
+  its tests; bootstrap prints the refusals and finishes (INV-009).
 
 ## What must always hold
 
@@ -245,6 +202,38 @@ unconfirmed one look the same to a machine.
   unchecked for as long as that takes, which in practice is for good.
 - **Switch on the gate the survey found.** A `validate:` that fails today refuses every
   push from the moment it is written, including the one that adopts the method.
+
+### ADR-0018 — What bootstrap writes fits the repository it finds
+
+What bootstrap writes around the copy fits the repository it finds. The method's rules
+go in the file that holds the repository's standing instructions: `AGENTS.md` where
+`CLAUDE.md` is a link to it or only imports it, or where there is an `AGENTS.md` and no
+`CLAUDE.md` at all, in which case a `CLAUDE.md` that only imports it is written beside
+it; `CLAUDE.md` otherwise. Rules added to a
+file that only points elsewhere are read by the one agent that follows the pointer's
+file and by no other, and those agents are then told nothing of the design, the notes
+or `safe-push`. Bootstrap says which file it chose, because the choice is made from what
+a file contains and a person should see it made. The CI workflow runs on the runner the
+repository's own workflows run on, where they agree on one: a repository that runs
+everything on its own runners may have GitHub's switched off or unpaid for, and a
+required check that never starts blocks every merge. Where they do not agree bootstrap
+does not guess; it keeps the template's runner and says the line is one to check.
+
+#### Alternatives rejected
+
+- **Always add the rules to `CLAUDE.md`.** Where that file is one line importing
+  `AGENTS.md`, an agent that reads `AGENTS.md` directly never sees them, and through a
+  link the rules land in `AGENTS.md` without anyone having decided it.
+- **Write the rules to both files.** Two copies of one rule, and an agent that reads
+  both through the import is handed them twice.
+- **Move a project's instructions into one file for it.** They are the project's;
+  adopting overwrites nothing (INV-009).
+- **Copy the first `runs-on:` found, or the commonest.** Where workflows differ, either
+  is a guess, and a guess written without a word is what a person does not think to
+  check.
+- **Copy a list or an expression across.** A matrix's value means nothing outside its
+  job, and a list of labels is copied right only by something that understands every
+  form the key takes.
 
 ## Files
 

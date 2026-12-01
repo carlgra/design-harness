@@ -29,106 +29,49 @@ The one door to the default branch: safe-push, the hooks, branch names, subjects
 
 ## How it works
 
-- `cmd/subject` and `internal/convention` say whether a subject is a Conventional
-  Commit, in a repository whose frontmatter asks for them.
+- `harness/safe-push` is the one way a branch is pushed (ADR-0006). Run with no option
+  it pushes the current branch and opens the pull request; `--no-pr` pushes only,
+  `--draft` opens a draft, and `--tag NAME...` tags the default branch's tip as merged
+  and pushes the tags. Before it pushes it requires a clean tree and a branch that
+  merges cleanly into the remote's default branch, runs the checker, checks the title
+  (ADR-0007) and runs `cmd/protection` (ADR-0011); any refusal pushes nothing. It pushes
+  with `--force-with-lease`. A branch whose remote is already merged is treated as a
+  stray one: new work on it is moved. Where stray work cannot be given a name the
+  design's pattern accepts, it refuses before anything is moved.
 
-- `cmd/branch` and `internal/convention` say whether a name is a change branch's. With
-  no `branches:` in the frontmatter that is `feat/` or `fix/` and at least one
-  character more. With `branches:`, a regular expression in Go's syntax, it is a name
-  the whole of which matches the expression, and `feat/` is one only if the expression
-  says so. `branch NAME` exits zero for a change branch's name and non-zero otherwise;
-  `branch -form` prints what a change branch is called, for a message. An expression
-  that does not compile is an error from this command and never read as no rule:
-  `safe-push` then pushes nothing. `main`, `master` and the remote's default branch are
-  never change branches, whatever the expression. Under a root each repository's
-  `branches:` is its own: it is not one of the rules a nested repository takes from the
-  root's frontmatter.
+- The hooks: `pre-push` refuses a push to `main` and runs the checker, `commit-msg` runs
+  `cmd/subject`, and `install` points `core.hooksPath` at them (ADR-0006).
 
-- `cmd/protection` reads how the server protects the default branch, in a repository
-  whose frontmatter says `protection: required` (ADR-0011), and passes without reading
-  anything in one that does not. It needs three things of the branch: that a pull
-  request is required, that the status check named `harness` is required, which is the
-  name of the one job in the CI workflow, and that a force push is refused. It reads
-  them from two places and either will do for each: the branch's own protection, and
-  the rules of every ruleset that applies to the branch. The first is shown to an
-  administrator of the repository only; the second to anyone who can read it. With
-  nothing lacking it prints one line and passes. With something lacking, read as an
-  administrator, it refuses, names each thing, and prints the command that adds them.
-  With something lacking and the branch's own protection not shown, it says so in one
-  line and passes: whoever cannot read the setting cannot change it, and is not
-  refused for it. A server that cannot be asked, no `gh`, no network, no login, is a
-  refusal and never a pass. `-set` adds what is lacking and changes nothing else: it
-  sends back the protection it read, with the pull request requirement, the `harness`
-  check and the refusal of a force push added, and where the branch had none, the
-  least that will do, a pull request with no approvals asked, so that a person working
-  alone can still merge. It refuses to write over a protection it could not read, or
-  one that names who may dismiss a review or bypass a pull request, which it cannot
-  hand back whole; it then reads the branch again and reports what the server holds.
-  `-set -n` prints what would be sent and sends nothing. `-set` acts whatever the
-  frontmatter says, since the setting is made before the line that has it read is switched
-  on, and where the frontmatter does not ask it says how to. When anything is lacking it
-  writes all three into the branch's own protection, whatever a ruleset already
-  supplies; when nothing is, it sends nothing. A value of `protection:` other than
-  `required` is an error from this command, with the one value named, and never read
-  as off: `safe-push` then pushes nothing. GitHub means an `origin` whose address names
-  the host `github.com`, over HTTPS or SSH; any other host, a GitHub Enterprise server
-  included, is elsewhere.
+- `cmd/subject` says whether a subject is a Conventional Commit. The frontmatter key
+  `commits:` has one value, `conventional`; without it nothing is checked (INV-013).
 
-  What the server answers is sorted so. It is asked three things in turn: the
-  repository, `repos/<owner>/<name>`; the branch's protection,
-  `.../branches/<branch>/protection`; and the rules that apply to the branch,
-  `.../rules/branches/<branch>`. No answer at all, or any status but 200 for the
-  repository, a login that has lapsed included, is a server that cannot be asked. For
-  the protection: 200 is the protection; 404 whose message says the branch is "not
-  protected" is an administrator being told there is none; 403, and any other 404, is
-  the protection not shown; anything else cannot be asked. The rules add to what the
-  protection gave and never take away, and an answer for them that is not 200 adds
-  nothing and refuses nothing, since a server may have no rulesets to offer. Of the
-  rules, one of type `pull_request` is a pull request required, one of type
-  `non_fast_forward` is a force push refused, and one of type `required_status_checks`
-  requires each check its parameters list by `context`. The server lists there only
-  rules in force, not those of a ruleset being tried out, and a rule counts whoever
-  its ruleset lets bypass it, as a protection counts though an administrator may.
+- `cmd/branch NAME` says whether a name is a change branch's, and `-form` prints what
+  one is called. With no `branches:` in the frontmatter that is `feat/` or `fix/` and
+  at least one character more. `branches:` is a regular expression in Go's syntax that
+  the whole name must match, and `feat/` then counts only if the expression says so.
+  `main`, `master` and the remote's default branch are never change branches. An
+  expression that does not compile is an error and never read as no rule.
 
-  What `-set` sends is the whole protection, because the server replaces it whole. Of
-  what was read it carries back: for status checks, whether the branch must be up to
-  date, and every check, as the list that ties a check to the app that reports it,
-  with a check the server gave by name alone added to that list, and `harness` added
-  untied; for reviews, the number of approvals, whether a stale review is dismissed,
-  whether a code owner must review and whether the last push must be approved; who
-  may push, as logins and slugs, or nobody named where nobody was; and whether
-  administrators are held to it, a linear history is required, deletion is allowed,
-  creation is blocked, conversations must be resolved, the branch is locked, and a
-  fork may sync. A force push is always sent as refused. Signed commits are a setting
-  of their own on the server that this request does not carry and does not change.
-  Anything else the server holds there now or comes to hold is not carried, and is the
-  limit of "changes nothing else". It reads through the `gh`
-  tool as whoever is logged in, on GitHub only: where the frontmatter asks and `origin` is
-  elsewhere, it refuses and says to take the line out. The default branch is
-  `origin/HEAD` as last fetched, else `main`. Under a root each repository asks for
-  itself: `protection:` is not one of the rules a nested repository takes from the
-  root's frontmatter, because it is a fact about one repository's server settings.
+- `cmd/protection` reads how the server protects the default branch, where the
+  frontmatter says `protection: required`, the key's one value; any other value is an
+  error and never read as off. It requires three things: a pull request, the status
+  check named `harness` (the one job in the CI workflow), and a force push refused.
+  Each may come from the branch's own protection or from a ruleset that applies to it.
+  - `protection` reports and refuses when something is lacking. Whoever is not shown
+    the branch's protection, not being an administrator, is told so and passes.
+  - `protection -set` adds what is lacking to the branch's own protection and changes
+    nothing else; it acts whatever the frontmatter says. The server replaces a
+    protection whole, so `-set` refuses to write over one it could not read whole. The
+    settings it carries back are those named in `protection.go`; signed commits are a
+    separate setting it does not touch.
+  - `protection -set -n` prints what would be sent and sends nothing.
+  - A server that cannot be asked, no `gh`, no network, no login, is a refusal and
+    never a pass.
+  - It works on GitHub only, an `origin` on the host `github.com`. Where the
+    frontmatter asks and `origin` is elsewhere, it refuses.
 
-- `safe-push` is the one way a branch is pushed. It never pushes `main`, or a branch
-  that is not a change branch, as `cmd/branch` judges it: work it finds on one is moved, commits and uncommitted
-  changes both, to a new branch, and that is what is pushed. The new branch is named
-  `feat/` or `fix/` and then a slug of the first commit's subject, which is also the
-  pull request's title: the subject without its Conventional Commit type, whole when it
-  is short and cut at a word when it is long. It is `fix/` when the subject opens with
-  `fix`, or with Fix, Correct, Repair or Revert, and `feat/` otherwise. Where the
-  design sets `branches:` and that name does not match, the slug alone is tried, for a
-  pattern with no prefix. Where neither matches, the pattern asks for something the
-  script cannot know, a ticket number or a person's name: it refuses before anything is
-  stashed or moved, gives the pattern, and says to start a branch with
-  `git switch -c`. A branch whose remote is already merged
-  into the default branch is treated the same way: new work on it is moved. It requires a clean tree; checks the branch merges cleanly into
-  the remote's default branch; runs `go vet` over the harness itself and then the
-  checker, which runs the repository's gate; checks the title; runs `cmd/protection`,
-  and pushes nothing if it refuses; pushes with `--force-with-lease`; and opens the pull request on GitHub through `gh api`.
-
-- `hooks/pre-push` refuses a push to `main` and runs the checker; `hooks/commit-msg`
-  runs `cmd/subject`; `hooks/install` points `core.hooksPath` at them and refuses to
-  switch off hooks already in use.
+- Under a root, `branches:` and `protection:` are each repository's own: a nested
+  repository does not take them from the root's frontmatter.
 
 ## What must always hold
 
@@ -152,7 +95,7 @@ that due. None is accepted as final.
 | Gap | Today | Destination | Trigger |
 |---|---|---|---|
 | INV-011 | the server's protection is read at a push, by a repository that asks, as an administrator; switched off and merged past in the server's own pages, nothing says so until the next administrator pushes, and a repository none of whose administrators push is never read | a scheduled CI job that reads it with a token an administrator stored, and fails | the first project that asks for it |
-| INV-011 | `-set` carries back the settings of a protection that are listed in *How it works*; one the server adds later is dropped by it without a word | `-set` refuses a protection holding a key it does not know | the first one lost |
+| INV-011 | `-set` carries back the settings of a protection that `protection.go` names; one the server adds later is dropped by it without a word | `-set` refuses a protection holding a key it does not know | the first one lost |
 | INV-011 | a ruleset's rules are read from the shape the server documents; no ruleset has been read from a live repository by a test | a test against a repository kept for it | the first project protected by a ruleset alone |
 
 ## Decisions
