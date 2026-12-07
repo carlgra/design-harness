@@ -16,6 +16,7 @@ tests:
   - TestACitationAcrossDocumentsLandsInTheOneNamed
   - TestAnAreasNameCanQualifyAnId
   - TestABreachIsKnownByItsFileAndTextNotItsLine
+  - TestAPatternAnchoredToALineMatchesOnEveryLine
   - TestACommandsLinesAreItsBreaches
   - TestARuleRefusesABreachThatIsNotOnItsList
   - TestARuleOnlyWarnsBeforeItsDay

@@ -213,20 +213,35 @@ func (r *Rule) Scan(path string, content []byte) []Finding {
 	if r.re == nil || binary(content) {
 		return nil
 	}
-	if r.Require != "" {
-		if r.re.Match(content) {
+	// The pattern is tried on each line and never on the file whole: against
+	// the whole file ^ and $ are its two ends, and a pattern anchored to a
+	// line would match on the first line or the last and nowhere else.
+	var out []Finding
+	for i, line := range lines(content) {
+		if !r.re.Match(line) {
+			continue
+		}
+		if r.Require != "" {
 			return nil
 		}
+		out = append(out, Finding{File: path, Line: i + 1, Text: squeeze(string(line))})
+	}
+	if r.Require != "" {
 		return []Finding{{File: path, Text: "holds no line matching " + r.Require}}
 	}
-	if !r.re.Match(content) {
+	return out
+}
+
+// lines are the lines of a file, each without its ending, LF or CRLF. The
+// newline that ends the last line starts no line after it.
+func lines(content []byte) [][]byte {
+	content = bytes.TrimSuffix(content, []byte("\n"))
+	if len(content) == 0 {
 		return nil
 	}
-	var out []Finding
-	for i, line := range bytes.Split(content, []byte("\n")) {
-		if r.re.Match(line) {
-			out = append(out, Finding{File: path, Line: i + 1, Text: squeeze(string(line))})
-		}
+	out := bytes.Split(content, []byte("\n"))
+	for i := range out {
+		out[i] = bytes.TrimSuffix(out[i], []byte("\r"))
 	}
 	return out
 }
