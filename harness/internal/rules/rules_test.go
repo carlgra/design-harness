@@ -50,6 +50,41 @@ func TestABreachIsKnownByItsFileAndTextNotItsLine(t *testing.T) {
 	}
 }
 
+func TestAPatternAnchoredToALineMatchesOnEveryLine(t *testing.T) {
+	text := []byte("package a\n\nimport \"os\"\nvar x = 1 // import\nfunc f() {}\n")
+	for _, c := range []struct {
+		pattern string
+		lines   []int
+	}{
+		{`^import `, []int{3}},
+		{`import$`, []int{4}},
+		{`^func f\(\) \{\}$`, []int{5}},
+		{`^package `, []int{1}},
+		{`^$`, []int{2}},
+	} {
+		var got []int
+		for _, f := range compiled(t, design.Rule{ID: "INV-001", Forbid: c.pattern}).Scan("a.go", text) {
+			got = append(got, f.Line)
+		}
+		if !reflect.DeepEqual(got, c.lines) {
+			t.Errorf("forbid %s found lines %v, want %v", c.pattern, got, c.lines)
+		}
+		if got := compiled(t, design.Rule{ID: "INV-001", Require: c.pattern}).Scan("a.go", text); got != nil {
+			t.Errorf("require %s: a file with the line is no breach: %v", c.pattern, got)
+		}
+	}
+	// A line ending in CRLF ends where its text does.
+	crlf := []byte("package a\r\nimport \"os\"\r\n")
+	if got := compiled(t, design.Rule{ID: "INV-001", Forbid: `"os"$`}).Scan("a.go", crlf); len(got) != 1 || got[0].Line != 2 {
+		t.Errorf("a line ending in CRLF was not matched at its end: %v", got)
+	}
+	// A pattern is read a line at a time, so one that spans lines holds
+	// nothing, and a file with no line matching is a breach of require.
+	if got := compiled(t, design.Rule{ID: "INV-001", Require: `^import$`}).Scan("a.go", text); len(got) != 1 {
+		t.Errorf("require ^import$: no line is that alone: %v", got)
+	}
+}
+
 func TestACommandsLinesAreItsBreaches(t *testing.T) {
 	dir := t.TempDir()
 	r := compiled(t, design.Rule{ID: "ADR-0001", Run: `printf 'src/a.ts:12:3: reaches into billing\nloose words\n\n'; exit 1`})
